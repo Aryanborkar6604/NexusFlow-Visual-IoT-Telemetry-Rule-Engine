@@ -35,12 +35,14 @@ export function validateRuleGraph(graph) {
 
   const color = new Map();
   const reachable = new Set();
+  const order = [];
   const visit = (id) => {
     if (color.get(id) === 1) throw new RuleValidationError('Rule graph cannot contain cycles');
     if (color.get(id) === 2) return;
     color.set(id, 1); reachable.add(id);
     outgoing.get(id).forEach((edge) => visit(edge.target));
     color.set(id, 2);
+    order.push(byId.get(id));
   };
   visit(sources[0].id);
   if (reachable.size !== graph.nodes.length) throw new RuleValidationError('Every node must be connected to the sensor source');
@@ -72,11 +74,111 @@ export function validateRuleGraph(graph) {
       }
     }
   }
-  return { nodes: graph.nodes, edges: graph.edges, source: sources[0], outgoing };
+  return { nodes: graph.nodes, edges: graph.edges, source: sources[0], outgoing, order: order.reverse() };
 }
 
 export function evaluateCondition(value, operator, threshold) {
   const right = Number(threshold);
   if (!Number.isFinite(value) || !Number.isFinite(right)) return false;
   return ({ gt: value > right, gte: value >= right, lt: value < right, lte: value <= right, eq: value === right })[operator ?? 'gt'] ?? false;
+}
+import { Subject, filter, map, scan, share } from 'rxjs';
+
+
+function edgeAcceptsCondition(edge, passed) {
+  const handle = String(edge.sourceHandle ?? '').toLowerCase();
+  if (passed) return !handle || ['true', 'yes', 'pass'].includes(handle);
+  return ['false', 'no', 'fail'].includes(handle);
+}
+
+export function compileRuleGraph(graph, { ownerId, telemetry$, onAlert, initialHistory = {} }) {
+  const validated = validateRuleGraph(graph);
+  const nodeInputs = new Map(validated.nodes.filter((node) => node.type !== 'sensor').map((node) => [node.id, new Subject()]));
+  const subscriptions = [];
+  const streams = new Map();
+
+  for (const node of validated.order) {
+    const input$ = node.type === 'sensor'
+      ? telemetry$.pipe(
+        filter((frame) => frame.ownerId === ownerId && frame.telemetry.meta.sensorId === node.data.sensorId),
+        map((frame) => {
+          const field = node.data.field ?? Object.keys(frame.telemetry.measurements)[0];
+          const value = Number(frame.telemetry.measurements[field]);
+          return Number.isFinite(value) ? { telemetry: frame.telemetry, value, measurements: { ...frame.telemetry.measurements } } : null;
+        }),
+        filter(Boolean),
+      )
+      : nodeInputs.get(node.id).asObservable();
+
+    let output$;
+    if (node.type === 'movingAverage') {
+      const field = node.data.field ?? validated.source.data.field ?? 'value';
+      const window = Number(node.data.window ?? 5);
+      const seed = (initialHistory[node.id] ?? []).map(Number).filter(Number.isFinite).slice(-(window - 1));
+      output$ = input$.pipe(
+        scan((state, event) => {
+          const reading = Number(event.measurements[field] ?? event.value);
+          if (!Number.isFinite(reading)) return { samples: state.samples, event: null };
+          const samples = [...state.samples, reading].slice(-window);
+          const average = samples.reduce((sum, sample) => sum + sample, 0) / samples.length;
+          return { samples, event: { ...event, value: average, measurements: { ...event.measurements, [field]: average } } };
+        }, { samples: seed, event: null }),
+        filter((state) => state.event !== null),
+        map((state) => state.event),
+      );
+    } else if (node.type === 'mathOperation') {
+      output$ = input$.pipe(map((event) => {
+        const field = node.data.field;
+        const inputValue = Number(field ? event.measurements[field] ?? event.value : event.value);
+        const operand = Number(node.data.operand);
+        const value = ({
+          add: inputValue + operand,
+          subtract: inputValue - operand,
+          multiply: inputValue * operand,
+          divide: inputValue / operand,
+          modulo: inputValue % operand,
+        })[node.data.operation];
+        if (!Number.isFinite(value)) return null;
+        const outputField = node.data.outputField ?? 'result';
+        return { ...event, value, measurements: { ...event.measurements, [outputField]: value } };
+      }), filter(Boolean));
+    } else if (node.type === 'condition') {
+      output$ = input$.pipe(map((event) => {
+        const value = Number(node.data.field ? event.measurements[node.data.field] ?? event.value : event.value);
+        return { ...event, __conditionPassed: evaluateCondition(value, node.data.operator, node.data.value) };
+      }));
+    } else {
+      output$ = input$;
+    }
+
+    output$ = output$.pipe(share());
+    streams.set(node.id, output$);
+    if (node.type === 'alert') {
+      subscriptions.push(output$.subscribe({
+        next: (event) => Promise.resolve(onAlert({ telemetry: event.telemetry, measurements: event.measurements, node })).catch((error) => console.error(`Alert node ${node.id} failed`, error)),
+        error: (error) => console.error(`Rule node ${node.id} stream failed`, error),
+      }));
+      continue;
+    }
+
+    for (const edge of validated.outgoing.get(node.id) ?? []) {
+      const routed$ = node.type === 'condition'
+        ? output$.pipe(
+          filter((event) => edgeAcceptsCondition(edge, event.__conditionPassed)),
+          map(({ __conditionPassed, ...event }) => event),
+        )
+        : output$;
+      subscriptions.push(routed$.subscribe({
+        next: (event) => nodeInputs.get(edge.target)?.next(event),
+        error: (error) => console.error(`Rule edge ${edge.id ?? `${edge.source}->${edge.target}`} failed`, error),
+      }));
+    }
+  }
+
+  return {
+    close() {
+      subscriptions.forEach((subscription) => subscription.unsubscribe());
+      nodeInputs.forEach((subject) => subject.complete());
+    },
+  };
 }
