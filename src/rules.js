@@ -1,3 +1,5 @@
+import { Subject, filter, map, scan, share } from 'rxjs';
+
 const types = new Set(['sensor', 'movingAverage', 'mathOperation', 'condition', 'alert']);
 const operators = new Set(['gt', 'gte', 'lt', 'lte', 'eq']);
 const validField = (field) => field === undefined || (typeof field === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(field));
@@ -82,9 +84,6 @@ export function evaluateCondition(value, operator, threshold) {
   if (!Number.isFinite(value) || !Number.isFinite(right)) return false;
   return ({ gt: value > right, gte: value >= right, lt: value < right, lte: value <= right, eq: value === right })[operator ?? 'gt'] ?? false;
 }
-import { Subject, filter, map, scan, share } from 'rxjs';
-
-
 function edgeAcceptsCondition(edge, passed) {
   const handle = String(edge.sourceHandle ?? '').toLowerCase();
   if (passed) return !handle || ['true', 'yes', 'pass'].includes(handle);
@@ -95,7 +94,6 @@ export function compileRuleGraph(graph, { ownerId, telemetry$, onAlert, initialH
   const validated = validateRuleGraph(graph);
   const nodeInputs = new Map(validated.nodes.filter((node) => node.type !== 'sensor').map((node) => [node.id, new Subject()]));
   const subscriptions = [];
-  const streams = new Map();
 
   for (const node of validated.order) {
     const input$ = node.type === 'sensor'
@@ -114,7 +112,8 @@ export function compileRuleGraph(graph, { ownerId, telemetry$, onAlert, initialH
     if (node.type === 'movingAverage') {
       const field = node.data.field ?? validated.source.data.field ?? 'value';
       const window = Number(node.data.window ?? 5);
-      const seed = (initialHistory[node.id] ?? []).map(Number).filter(Number.isFinite).slice(-(window - 1));
+      const history = (initialHistory[node.id] ?? []).map(Number).filter(Number.isFinite);
+      const seed = window > 1 ? history.slice(-(window - 1)) : [];
       output$ = input$.pipe(
         scan((state, event) => {
           const reading = Number(event.measurements[field] ?? event.value);
@@ -152,7 +151,6 @@ export function compileRuleGraph(graph, { ownerId, telemetry$, onAlert, initialH
     }
 
     output$ = output$.pipe(share());
-    streams.set(node.id, output$);
     if (node.type === 'alert') {
       subscriptions.push(output$.subscribe({
         next: (event) => Promise.resolve(onAlert({ telemetry: event.telemetry, measurements: event.measurements, node })).catch((error) => console.error(`Alert node ${node.id} failed`, error)),

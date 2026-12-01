@@ -4,10 +4,11 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { WebSocket, WebSocketServer } from 'ws';
+import { Subject } from 'rxjs';
 import { config } from './config.js';
 import { closeDatabase, getDb } from './db.js';
 import { readToken, registerAuthRoutes, requireAuth } from './auth.js';
-import { evaluateCondition, RuleValidationError, validateRuleGraph } from './rules.js';
+import { compileRuleGraph, RuleValidationError, validateRuleGraph } from './rules.js';
 
 const telemetryBody = (point) => {
   if (!point || typeof point !== 'object' || Array.isArray(point)) throw new TelemetryValidationError('Telemetry point must be an object');
@@ -32,6 +33,8 @@ export async function createServer() {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 256 * 1024 });
   const clients = new Set();
+  const telemetryEvents = new Subject();
+  const compiledRules = new Map();
   const publish = (event) => {
     const message = JSON.stringify(event);
     for (const socket of clients) {
@@ -55,59 +58,42 @@ export async function createServer() {
     publish({ type: 'alert', ownerId, data: { ...alert, _id: result.insertedId.toString(), ownerId: undefined, ruleId: String(rule._id) } });
   };
 
-  const runRule = async (rule, ownerId, telemetry) => {
-    let validated;
-    try { validated = validateRuleGraph(rule.graph); } catch { return; }
-    if (validated.source.data.sensorId !== telemetry.meta.sensorId) return;
-    const startField = validated.source.data.field ?? Object.keys(telemetry.measurements)[0];
-    const initial = Number(telemetry.measurements[startField]);
-    if (!Number.isFinite(initial)) return;
-    const queue = [{ node: validated.source, value: initial, measurements: { ...telemetry.measurements } }];
-    const processed = new Set();
-    while (queue.length) {
-      const { node, value: incomingValue, measurements: incomingMeasurements } = queue.shift();
-      if (processed.has(node.id)) continue;
-      processed.add(node.id);
-      let value = incomingValue;
-      const measurements = { ...incomingMeasurements };
-      let conditionPassed;
-      if (node.type === 'movingAverage') {
-        const field = node.data.field ?? startField;
-        const window = Number(node.data.window ?? 5);
-        const recent = await getDb().collection('telemetry')
-          .find({ 'meta.ownerId': new ObjectId(ownerId), 'meta.sensorId': telemetry.meta.sensorId, timestamp: { $lte: telemetry.timestamp } }, { projection: { [`measurements.${field}`]: 1, timestamp: 1 } })
-          .sort({ timestamp: -1 }).limit(window).toArray();
-        const values = recent.map((sample) => sample.measurements?.[field]).filter(Number.isFinite);
-        if (!values.length) continue;
-        value = values.reduce((sum, item) => sum + item, 0) / values.length;
-        measurements[field] = value;
-      } else if (node.type === 'mathOperation') {
-        const operand = Number(node.data.operand);
-        const inputValue = Number(node.data.field ? measurements[node.data.field] ?? value : value);
-        if (!Number.isFinite(inputValue)) continue;
-        const operations = { add: inputValue + operand, subtract: inputValue - operand, multiply: inputValue * operand, divide: inputValue / operand, modulo: inputValue % operand };
-        value = operations[node.data.operation];
-        if (!Number.isFinite(value)) continue;
-        measurements[node.data.outputField ?? 'result'] = value;
-      } else if (node.type === 'condition') {
-        const compared = Number(node.data.field ? measurements[node.data.field] ?? value : value);
-        conditionPassed = evaluateCondition(compared, node.data.operator, node.data.value);
-      } else if (node.type === 'alert') {
-        await deliverAlert({ ownerId, rule, node, telemetry, measurements });
-        continue;
+  const loadInitialHistory = async (rule) => {
+    const history = {};
+    const { nodes, source } = validateRuleGraph(rule.graph);
+    for (const node of nodes.filter((item) => item.type === 'movingAverage')) {
+      const window = Number(node.data.window ?? 5);
+      if (window <= 1) { history[node.id] = []; continue; }
+      try {
+        let field = node.data.field ?? source.data.field;
+        const projection = field ? { [`measurements.${field}`]: 1, timestamp: 1 } : { measurements: 1, timestamp: 1 };
+        const samples = await getDb().collection('telemetry')
+          .find({ 'meta.ownerId': rule.ownerId.toString(), 'meta.sensorId': source.data.sensorId }, { projection })
+          .sort({ timestamp: -1 }).limit(window - 1).toArray();
+        field ??= Object.keys(samples[0]?.measurements ?? {})[0];
+        history[node.id] = field ? samples.reverse().map((sample) => sample.measurements?.[field]).filter(Number.isFinite) : [];
+      } catch (error) {
+        console.error(`Could not seed moving average ${node.id} for rule ${rule._id}`, error);
+        history[node.id] = [];
       }
-      let outgoing = validated.outgoing.get(node.id) ?? [];
-      if (node.type === 'condition') {
-        outgoing = outgoing.filter((edge) => {
-          const handle = String(edge.sourceHandle ?? '').toLowerCase();
-          if (conditionPassed) return !handle || ['true', 'yes', 'pass'].includes(handle);
-          return ['false', 'no', 'fail'].includes(handle);
-        });
-      }
-      for (const edge of outgoing) {
-        const target = validated.nodes.find((candidate) => candidate.id === edge.target);
-        if (target) queue.push({ node: target, value, measurements: { ...measurements } });
-      }
+    }
+    return history;
+  };
+
+  const installRule = async (rule) => {
+    const id = rule._id.toString();
+    compiledRules.get(id)?.close();
+    compiledRules.delete(id);
+    if (!rule.enabled) return;
+    try {
+      const initialHistory = await loadInitialHistory(rule);
+      const pipeline = compileRuleGraph(rule.graph, {
+        ownerId: rule.ownerId.toString(), telemetry$: telemetryEvents, initialHistory,
+        onAlert: (event) => deliverAlert({ ...event, ownerId: rule.ownerId.toString(), rule }),
+      });
+      compiledRules.set(id, pipeline);
+    } catch (error) {
+      console.error(`Could not compile rule ${id}`, error);
     }
   };
 
@@ -116,8 +102,7 @@ export async function createServer() {
     row.meta.ownerId = ownerId;
     await getDb().collection('telemetry').insertOne(row);
     publish({ type: 'telemetry', ownerId, data: { sensorId: row.meta.sensorId, deviceId: row.meta.deviceId, timestamp: row.timestamp, measurements: row.measurements } });
-    const rules = await getDb().collection('rules').find({ ownerId: new ObjectId(ownerId), enabled: true }).toArray().catch((error) => { console.error('Could not load rules for telemetry point', error); return []; });
-    await Promise.all(rules.map((rule) => runRule(rule, ownerId, row).catch((error) => console.error(`Rule ${rule._id} failed for sensor ${row.meta.sensorId}`, error))));
+    telemetryEvents.next({ ownerId, telemetry: row });
     return row;
   };
 
@@ -125,9 +110,10 @@ export async function createServer() {
     const rows = inputs.map(telemetryBody);
     rows.forEach((row) => { row.meta.ownerId = ownerId; });
     await getDb().collection('telemetry').insertMany(rows, { ordered: true });
-    rows.forEach((row) => publish({ type: 'telemetry', ownerId, data: { sensorId: row.meta.sensorId, deviceId: row.meta.deviceId, timestamp: row.timestamp, measurements: row.measurements } }));
-    const rules = await getDb().collection('rules').find({ ownerId: new ObjectId(ownerId), enabled: true }).toArray().catch((error) => { console.error('Could not load rules for telemetry batch', error); return []; });
-    await Promise.all(rows.flatMap((row) => rules.map((rule) => runRule(rule, ownerId, row).catch((error) => console.error(`Rule ${rule._id} failed for sensor ${row.meta.sensorId}`, error)))));
+    rows.forEach((row) => {
+      publish({ type: 'telemetry', ownerId, data: { sensorId: row.meta.sensorId, deviceId: row.meta.deviceId, timestamp: row.timestamp, measurements: row.measurements } });
+      telemetryEvents.next({ ownerId, telemetry: row });
+    });
     return rows;
   };
 
@@ -152,6 +138,8 @@ export async function createServer() {
       validateRuleGraph(req.body.graph);
       const document = { ownerId: new ObjectId(req.user.id), name, enabled: req.body.enabled !== false, graph: req.body.graph, updatedAt: new Date() };
       const result = await getDb().collection('rules').insertOne(document);
+      const rule = { ...document, _id: result.insertedId };
+      await installRule(rule);
       return res.status(201).json({ ...document, _id: result.insertedId.toString(), ownerId: undefined });
     } catch (error) {
       if (error instanceof RuleValidationError) return res.status(400).json({ error: error.message });
@@ -168,6 +156,7 @@ export async function createServer() {
       const document = { name, enabled: req.body.enabled !== false, graph: req.body.graph, updatedAt: new Date() };
       const result = await getDb().collection('rules').findOneAndUpdate({ _id, ownerId: new ObjectId(req.user.id) }, { $set: document }, { returnDocument: 'after' });
       if (!result) return res.status(404).json({ error: 'Rule not found' });
+      await installRule(result);
       const { ownerId, ...rule } = result;
       return res.json({ ...rule, _id: rule._id.toString() });
     } catch (error) {
@@ -180,6 +169,10 @@ export async function createServer() {
       const _id = ownsId(req.params.id);
       if (!_id) return res.status(404).json({ error: 'Rule not found' });
       const result = await getDb().collection('rules').deleteOne({ _id, ownerId: new ObjectId(req.user.id) });
+      if (result.deletedCount) {
+        compiledRules.get(_id.toString())?.close();
+        compiledRules.delete(_id.toString());
+      }
       return result.deletedCount ? res.status(204).end() : res.status(404).json({ error: 'Rule not found' });
     } catch (error) { return next(error); }
   });
@@ -247,5 +240,7 @@ export async function createServer() {
     console.error(error);
     res.status(500).json({ error: 'Internal server error' });
   });
-  return { server, close: async () => { for (const socket of clients) socket.close(); await new Promise((resolve) => wss.close(resolve)); await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); await closeDatabase(); } };
+  const savedRules = await getDb().collection('rules').find({ enabled: true }).toArray();
+  await Promise.all(savedRules.map(installRule));
+  return { server, close: async () => { compiledRules.forEach((pipeline) => pipeline.close()); compiledRules.clear(); telemetryEvents.complete(); for (const socket of clients) socket.close(); await new Promise((resolve) => wss.close(resolve)); await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); await closeDatabase(); } };
 }
