@@ -4,7 +4,7 @@ Visual IoT telemetry rules with a React Flow editor and a Node.js/MongoDB API.
 
 ## Run locally
 
-Requires Node.js 20+ and MongoDB 5.0+.
+Requires Node.js 20.19+ (or 22.12+) and MongoDB 5.0+.
 
 1. Install backend packages: `npm install`.
 2. Copy `.env.example` to `.env` and set `JWT_SECRET` to a random value of at least 32 characters.
@@ -15,15 +15,17 @@ Requires Node.js 20+ and MongoDB 5.0+.
 
 The API defaults to `http://localhost:4000`. The frontend can override its initial API URL with `VITE_API_URL`.
 
+Run backend checks with `npm test`; build the frontend with `npm run build:frontend`.
+
 ## API surface
 
 - `GET /health` is a public health check.
 - `POST /api/auth/register` and `/api/auth/login` issue a 12-hour bearer token.
 - `GET /api/rules`, `POST /api/rules`, `PUT /api/rules/:id`, and `DELETE /api/rules/:id` manage account-scoped rule graphs.
 - `POST /api/telemetry` ingests one point or a batch. `GET /api/telemetry/latest?sensorId=...` reads recent points.
-- `GET /api/alerts` lists rule action records. Alert actions are logged as mocked deliveries; they do not send real SMS or webhooks.
+- `GET /api/alerts` lists rule action records. `PATCH /api/alerts/:id` acknowledges an open alert or resolves an open/acknowledged alert. Alert actions are logged as mocked deliveries; they do not send real SMS or webhooks.
 - `ws://localhost:4000/ws?token=...` streams authenticated telemetry and alerts. Send `{ "type": "subscribe", "sensorId": "turbine-01" }` to filter telemetry by sensor.
 
 Telemetry is stored in a MongoDB time-series collection with 90-day retention. Rule graphs support `sensor`, `movingAverage`, `mathOperation`, `condition`, and `alert` nodes. Each graph must have one sensor source, at least one alert, one incoming edge per non-source node, and no cycles.
 
-The editor supports multiple saved rules and includes a live monitor for recent readings and recorded rule actions. Select a sensor node and use **Send live sample** to exercise the ingestion and WebSocket path. HTTP telemetry batches are stored with MongoDB `insertMany` and then published to a shared RxJS event stream. Each enabled rule is compiled into a stream when the server starts or when the rule is created or updated; disabling or deleting a rule disposes its subscriptions. Moving-average nodes seed their in-memory windows from up to `window - 1` recent stored readings at startup or rule save, then update the window as new telemetry arrives. This removes per-reading database lookups, while keeping each active rule's window state in process memory. Alert actions are persisted as mocked deliveries. Hardware API keys and real SMS/webhook providers remain follow-up work.
+The editor supports multiple saved rules and includes a live monitor for recent readings and recorded rule actions. The monitor can acknowledge or resolve alerts and shows status changes live to connected users. Select a sensor node and use **Send live sample** to exercise the ingestion and WebSocket path. HTTP telemetry batches are stored with MongoDB `insertMany` and then published to a shared RxJS event stream. Each enabled rule is compiled into a stream when the server starts or when the rule is created or updated; disabling or deleting a rule disposes its subscriptions. Moving-average nodes seed their in-memory windows from up to `window - 1` recent stored readings at startup or rule save, then update the window as new telemetry arrives. Each alert node can set a cooldown from 0 to 86,400 seconds to limit repeated actions; 0 (the default) records every matching reading. This removes per-reading database lookups, while keeping each active rule's window and cooldown state in process memory. Alert actions are persisted as mocked deliveries. Hardware API keys and real SMS/webhook providers remain follow-up work.

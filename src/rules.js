@@ -1,4 +1,4 @@
-import { Subject, filter, map, scan, share } from 'rxjs';
+import { Subject, filter, map, scan, share, throttleTime } from 'rxjs';
 
 const types = new Set(['sensor', 'movingAverage', 'mathOperation', 'condition', 'alert']);
 const operators = new Set(['gt', 'gte', 'lt', 'lte', 'eq']);
@@ -65,6 +65,7 @@ export function validateRuleGraph(graph) {
     if (node.type === 'movingAverage' && (!Number.isInteger(Number(node.data.window)) || Number(node.data.window) < 1 || Number(node.data.window) > 10000)) throw new RuleValidationError(`Moving average node ${node.id} needs a window from 1 to 10000`);
     if (node.type === 'mathOperation' && (!validField(node.data.outputField) || !['add', 'subtract', 'multiply', 'divide', 'modulo'].includes(node.data.operation) || !Number.isFinite(Number(node.data.operand)))) throw new RuleValidationError(`Math node ${node.id} needs a supported operation, numeric operand, and valid output field`);
     if (node.type === 'alert') {
+      if (node.data.cooldownSeconds !== undefined && (!Number.isInteger(Number(node.data.cooldownSeconds)) || Number(node.data.cooldownSeconds) < 0 || Number(node.data.cooldownSeconds) > 86400)) throw new RuleValidationError(`Alert node ${node.id} cooldown must be between 0 and 86400 seconds`);
       if (!node.data.phone && !node.data.webhookUrl) throw new RuleValidationError(`Alert node ${node.id} needs a phone number or webhook URL`);
       if (node.data.phone !== undefined && (typeof node.data.phone !== 'string' || node.data.phone.length > 128)) throw new RuleValidationError(`Alert node ${node.id} has an invalid phone number`);
       if (node.data.webhookUrl !== undefined) {
@@ -152,7 +153,9 @@ export function compileRuleGraph(graph, { ownerId, telemetry$, onAlert, initialH
 
     output$ = output$.pipe(share());
     if (node.type === 'alert') {
-      subscriptions.push(output$.subscribe({
+      const cooldownSeconds = Number(node.data.cooldownSeconds ?? 0);
+      const alert$ = cooldownSeconds > 0 ? output$.pipe(throttleTime(cooldownSeconds * 1000, undefined, { leading: true, trailing: false })) : output$;
+      subscriptions.push(alert$.subscribe({
         next: (event) => Promise.resolve(onAlert({ telemetry: event.telemetry, measurements: event.measurements, node })).catch((error) => console.error(`Alert node ${node.id} failed`, error)),
         error: (error) => console.error(`Rule node ${node.id} stream failed`, error),
       }));

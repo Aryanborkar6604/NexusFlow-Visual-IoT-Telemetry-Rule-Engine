@@ -51,7 +51,7 @@ export async function createServer() {
       sensorId: telemetry.meta.sensorId, timestamp: new Date(),
       measurements,
       message: String(node.data.message || `${node.data.title || rule.name} was triggered`),
-      channel: node.data.webhookUrl ? 'webhook' : 'sms', status: 'mocked',
+      channel: node.data.webhookUrl ? 'webhook' : 'sms', status: 'mocked', resolutionStatus: 'open',
       recipient: node.data.webhookUrl || node.data.phone || null,
     };
     const result = await getDb().collection('alerts').insertOne(alert);
@@ -204,6 +204,31 @@ export async function createServer() {
       if (!Number.isInteger(limit) || limit < 1 || limit > 500) return res.status(400).json({ error: 'limit must be between 1 and 500' });
       const alerts = await getDb().collection('alerts').find({ ownerId: new ObjectId(req.user.id) }).sort({ timestamp: -1 }).limit(limit).toArray();
       return res.json(alerts.map(({ ownerId, ...alert }) => ({ ...alert, _id: alert._id.toString(), ruleId: String(alert.ruleId) })));
+    } catch (error) { return next(error); }
+  });
+  app.patch('/api/alerts/:id', async (req, res, next) => {
+    try {
+      const _id = ownsId(req.params.id);
+      if (!_id) return res.status(404).json({ error: 'Alert not found' });
+      const resolutionStatus = req.body?.resolutionStatus;
+      if (!['acknowledged', 'resolved'].includes(resolutionStatus)) return res.status(400).json({ error: 'resolutionStatus must be acknowledged or resolved' });
+      const ownerId = new ObjectId(req.user.id);
+      const allowedPriorStatuses = resolutionStatus === 'acknowledged' ? ['open'] : ['open', 'acknowledged'];
+      const statusQuery = { $or: [{ resolutionStatus: { $in: allowedPriorStatuses } }, { resolutionStatus: { $exists: false } }] };
+      const timestampField = resolutionStatus === 'acknowledged' ? 'acknowledgedAt' : 'resolvedAt';
+      const result = await getDb().collection('alerts').findOneAndUpdate(
+        { _id, ownerId, ...statusQuery },
+        { $set: { resolutionStatus, [timestampField]: new Date() } },
+        { returnDocument: 'after' },
+      );
+      if (!result) {
+        const exists = await getDb().collection('alerts').findOne({ _id, ownerId }, { projection: { _id: 1 } });
+        return exists ? res.status(409).json({ error: 'Alert is already resolved or has changed status' }) : res.status(404).json({ error: 'Alert not found' });
+      }
+      const { ownerId: _ownerId, ...alert } = result;
+      const responseAlert = { ...alert, _id: alert._id.toString(), ruleId: String(alert.ruleId) };
+      publish({ type: 'alert-status', ownerId: req.user.id, data: responseAlert });
+      return res.json(responseAlert);
     } catch (error) { return next(error); }
   });
 
