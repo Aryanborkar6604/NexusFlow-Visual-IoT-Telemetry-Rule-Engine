@@ -19,10 +19,13 @@ export async function connectDatabase() {
   if (!collections.has('users')) await database.createCollection('users');
   if (!collections.has('rules')) await database.createCollection('rules');
   if (!collections.has('alerts')) await database.createCollection('alerts');
+  if (!collections.has('deviceKeys')) await database.createCollection('deviceKeys');
 
   await database.collection('users').createIndex({ email: 1 }, { unique: true });
   await database.collection('rules').createIndex({ ownerId: 1, updatedAt: -1 });
   await database.collection('alerts').createIndex({ ownerId: 1, timestamp: -1 });
+  await database.collection('deviceKeys').createIndex({ keyHash: 1 }, { unique: true });
+  await database.collection('deviceKeys').createIndex({ ownerId: 1, createdAt: -1 });
   return database;
 }
 

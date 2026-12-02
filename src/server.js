@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Subject } from 'rxjs';
+import { createDeviceKey, hashDeviceKey } from './deviceKeys.js';
 import { config } from './config.js';
 import { closeDatabase, getDb } from './db.js';
 import { readToken, registerAuthRoutes, requireAuth } from './auth.js';
@@ -124,7 +125,10 @@ export async function createServer() {
   app.get('/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
   registerAuthRoutes(app);
 
-  app.use('/api', requireAuth);
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'POST' && req.path === '/telemetry' && req.get('x-device-key')) return next();
+    return requireAuth(req, res, next);
+  });
   app.get('/api/rules', async (req, res, next) => {
     try {
       const rules = await getDb().collection('rules').find({ ownerId: new ObjectId(req.user.id) }).sort({ updatedAt: -1 }).toArray();
@@ -176,12 +180,50 @@ export async function createServer() {
       return result.deletedCount ? res.status(204).end() : res.status(404).json({ error: 'Rule not found' });
     } catch (error) { return next(error); }
   });
+  app.get('/api/device-keys', async (req, res, next) => {
+    try {
+      const keys = await getDb().collection('deviceKeys')
+        .find({ ownerId: new ObjectId(req.user.id) }, { projection: { keyHash: 0 } })
+        .sort({ createdAt: -1 }).toArray();
+      return res.json(keys.map(({ ownerId, ...key }) => ({ ...key, _id: key._id.toString() })));
+    } catch (error) { return next(error); }
+  });
+  app.post('/api/device-keys', async (req, res, next) => {
+    try {
+      const sensorId = typeof req.body?.sensorId === 'string' ? req.body.sensorId.trim() : '';
+      if (!sensorId || sensorId.length > 128) return res.status(400).json({ error: 'sensorId is required and must be at most 128 characters' });
+      const key = createDeviceKey();
+      const document = {
+        ownerId: new ObjectId(req.user.id), sensorId,
+        keyHash: hashDeviceKey(key), createdAt: new Date(), lastUsedAt: null,
+      };
+      const result = await getDb().collection('deviceKeys').insertOne(document);
+      return res.status(201).json({ _id: result.insertedId.toString(), sensorId, createdAt: document.createdAt, deviceKey: key });
+    } catch (error) { return next(error); }
+  });
+  app.delete('/api/device-keys/:id', async (req, res, next) => {
+    try {
+      const _id = ownsId(req.params.id);
+      if (!_id) return res.status(404).json({ error: 'Device key not found' });
+      const result = await getDb().collection('deviceKeys').deleteOne({ _id, ownerId: new ObjectId(req.user.id) });
+      return result.deletedCount ? res.status(204).end() : res.status(404).json({ error: 'Device key not found' });
+    } catch (error) { return next(error); }
+  });
   app.post('/api/telemetry', async (req, res, next) => {
     try {
       const rows = Array.isArray(req.body) ? req.body : [req.body];
       if (!rows.length || rows.length > config.maxTelemetryBatch) return res.status(413).json({ error: `Send between 1 and ${config.maxTelemetryBatch} telemetry points` });
       for (const row of rows) telemetryBody(row);
-      await ingestBatch(req.user.id, rows);
+      let ownerId = req.user?.id;
+      const deviceKey = req.get('x-device-key');
+      if (deviceKey) {
+        const keyRecord = await getDb().collection('deviceKeys').findOne({ keyHash: hashDeviceKey(deviceKey) });
+        if (!keyRecord) return res.status(401).json({ error: 'Invalid device key' });
+        if (rows.some((row) => row.sensorId.trim() !== keyRecord.sensorId)) return res.status(403).json({ error: 'Device key is not authorized for this sensor' });
+        ownerId = keyRecord.ownerId.toString();
+        await getDb().collection('deviceKeys').updateOne({ _id: keyRecord._id }, { $set: { lastUsedAt: new Date() } });
+      }
+      await ingestBatch(ownerId, rows);
       return res.status(202).json({ accepted: rows.length });
     } catch (error) {
       if (error instanceof TelemetryValidationError) return res.status(400).json({ error: error.message });
