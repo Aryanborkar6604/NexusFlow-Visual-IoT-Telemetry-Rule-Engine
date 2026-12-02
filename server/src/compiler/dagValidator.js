@@ -1,84 +1,265 @@
-const ALLOWED_NODE_TYPES = new Set(['sensor', 'movingAverage', 'condition', 'sms']);
-const ALLOWED_OPERATORS = new Set(['>', '<', '>=', '<=', '==']);
+
+const ALLOWED_NODE_TYPES = new Set([
+  'sensor',
+  'movingAverage',
+  'condition',
+  'sms',
+]);
+
+const ALLOWED_OPERATORS = new Set([
+  '>',
+  '<',
+  '>=',
+  '<=',
+  '==',
+  '!=',
+]);
 
 export function validateWorkflowGraph(workflow) {
+  if (!workflow || typeof workflow !== 'object') {
+    throw new Error('A valid workflow object is required.');
+  }
+
   const { nodes, edges } = workflow;
 
+  // 1. Validate workflow structure
   if (!Array.isArray(nodes) || nodes.length === 0) {
     throw new Error('Workflow must contain at least one node.');
+  }
+
+  if (!Array.isArray(edges)) {
+    throw new Error('Workflow edges must be an array.');
   }
 
   const nodeMap = new Map();
   const adjList = new Map();
   const inDegree = new Map();
+  const outDegree = new Map();
 
-  // 1. Validate node types and configuration bounds
+  // 2. Validate nodes
   for (const node of nodes) {
-    if (!node.id || typeof node.id !== 'string') {
-      throw new Error(`Node is missing a valid string id: ${JSON.stringify(node)}`);
-    }
-    if (nodeMap.has(node.id)) {
-      throw new Error(`Duplicate node id found: "${node.id}"`);
-    }
-    if (!ALLOWED_NODE_TYPES.has(node.type)) {
-      throw new Error(`Unknown node type "${node.type}" on node "${node.id}". Allowed: ${Array.from(ALLOWED_NODE_TYPES).join(', ')}`);
+    if (
+      !node ||
+      typeof node.id !== 'string' ||
+      !node.id.trim()
+    ) {
+      throw new Error('Every node must have a valid string ID.');
     }
 
-    // Node-specific config validation
+    if (nodeMap.has(node.id)) {
+      throw new Error(`Duplicate node ID: "${node.id}".`);
+    }
+
+    if (!ALLOWED_NODE_TYPES.has(node.type)) {
+      throw new Error(
+        `Unknown node type "${node.type}" on node "${node.id}".`
+      );
+    }
+
     const data = node.data || {};
+
+    if (
+      typeof data !== 'object' ||
+      Array.isArray(data)
+    ) {
+      throw new Error(
+        `Invalid configuration for node "${node.id}".`
+      );
+    }
+
+    // Sensor validation
     if (node.type === 'sensor') {
-      if (!data.deviceId) throw new Error(`Sensor node "${node.id}" requires a "deviceId".`);
-      if (!data.field) throw new Error(`Sensor node "${node.id}" requires a "field" (e.g. temperature).`);
-    } else if (node.type === 'movingAverage') {
+      if (
+        typeof data.deviceId !== 'string' ||
+        !data.deviceId.trim()
+      ) {
+        throw new Error(
+          `Sensor "${node.id}" requires a valid deviceId.`
+        );
+      }
+
+      if (
+        typeof data.field !== 'string' ||
+        !data.field.trim()
+      ) {
+        throw new Error(
+          `Sensor "${node.id}" requires a field, such as temperature.`
+        );
+      }
+    }
+
+    // Moving average validation
+    if (node.type === 'movingAverage') {
       const windowSize = Number(data.windowSize);
-      if (isNaN(windowSize) || windowSize < 1 || windowSize > 100) {
-        throw new Error(`MovingAverage node "${node.id}" windowSize must be a number between 1 and 100.`);
+
+      if (
+        !Number.isInteger(windowSize) ||
+        windowSize < 1 ||
+        windowSize > 100
+      ) {
+        throw new Error(
+          `MovingAverage "${node.id}" windowSize must be an integer between 1 and 100.`
+        );
       }
-    } else if (node.type === 'condition') {
+    }
+
+    // Condition validation
+    if (node.type === 'condition') {
       if (!ALLOWED_OPERATORS.has(data.operator)) {
-        throw new Error(`Condition node "${node.id}" operator must be one of: ${Array.from(ALLOWED_OPERATORS).join(', ')}`);
+        throw new Error(
+          `Condition "${node.id}" has an unsupported operator.`
+        );
       }
-      if (typeof data.value !== 'number' && isNaN(Number(data.value))) {
-        throw new Error(`Condition node "${node.id}" value must be a valid number.`);
+
+      if (
+        data.value === null ||
+        data.value === undefined ||
+        data.value === '' ||
+        !Number.isFinite(Number(data.value))
+      ) {
+        throw new Error(
+          `Condition "${node.id}" requires a valid numeric value.`
+        );
       }
-    } else if (node.type === 'sms') {
-      if (!data.recipient) {
-        throw new Error(`SMS Alert node "${node.id}" requires a recipient phone number.`);
+    }
+
+    // SMS validation
+    if (node.type === 'sms') {
+      if (
+        typeof data.recipient !== 'string' ||
+        !data.recipient.trim()
+      ) {
+        throw new Error(
+          `SMS node "${node.id}" requires a recipient.`
+        );
+      }
+
+      if (
+        data.message !== undefined &&
+        typeof data.message !== 'string'
+      ) {
+        throw new Error(
+          `SMS node "${node.id}" message must be text.`
+        );
       }
     }
 
     nodeMap.set(node.id, node);
     adjList.set(node.id, []);
     inDegree.set(node.id, 0);
+    outDegree.set(node.id, 0);
   }
 
-  // 2. Validate edges
-  if (Array.isArray(edges)) {
-    for (const edge of edges) {
-      if (!nodeMap.has(edge.source)) {
-        throw new Error(`Edge references non-existent source node: "${edge.source}"`);
-      }
-      if (!nodeMap.has(edge.target)) {
-        throw new Error(`Edge references non-existent target node: "${edge.target}"`);
-      }
-      adjList.get(edge.source).push(edge.target);
-      inDegree.set(edge.target, inDegree.get(edge.target) + 1);
+  // 3. Require exactly one sensor
+  const sensorNodes = nodes.filter(
+    (node) => node.type === 'sensor'
+  );
+
+  if (sensorNodes.length !== 1) {
+    throw new Error(
+      'A workflow must contain exactly one sensor node.'
+    );
+  }
+
+  // 4. Validate edges
+  const edgeSet = new Set();
+
+  for (const edge of edges) {
+    if (!edge?.source || !edge?.target) {
+      throw new Error('Every edge must have a source and target.');
+    }
+
+    if (
+      !nodeMap.has(edge.source) ||
+      !nodeMap.has(edge.target)
+    ) {
+      throw new Error(
+        `Invalid edge: "${edge.source}" -> "${edge.target}".`
+      );
+    }
+
+    const edgeKey = `${edge.source}->${edge.target}`;
+
+    if (edgeSet.has(edgeKey)) {
+      throw new Error(
+        `Duplicate connection: "${edgeKey}".`
+      );
+    }
+
+    edgeSet.add(edgeKey);
+
+    adjList.get(edge.source).push(edge.target);
+
+    inDegree.set(
+      edge.target,
+      inDegree.get(edge.target) + 1
+    );
+
+    outDegree.set(
+      edge.source,
+      outDegree.get(edge.source) + 1
+    );
+  }
+
+  // 5. Validate workflow structure
+  const sensorNode = sensorNodes[0];
+
+  if (inDegree.get(sensorNode.id) !== 0) {
+    throw new Error('Sensor node cannot have incoming connections.');
+  }
+
+  for (const node of nodes) {
+    if (
+      node.type !== 'sensor' &&
+      inDegree.get(node.id) === 0
+    ) {
+      throw new Error(
+        `Node "${node.id}" is disconnected from the sensor.`
+      );
+    }
+
+    if (
+      ['condition', 'movingAverage', 'sms'].includes(node.type) &&
+      inDegree.get(node.id) !== 1
+    ) {
+      throw new Error(
+        `Node "${node.id}" must have exactly one incoming connection.`
+      );
+    }
+
+    if (
+      node.type === 'sms' &&
+      outDegree.get(node.id) > 0
+    ) {
+      throw new Error(
+        `SMS node "${node.id}" must be a terminal node.`
+      );
+    }
+
+    // Current compiler supports sequential workflows only.
+    if (outDegree.get(node.id) > 1) {
+      throw new Error(
+        `Node "${node.id}" has multiple outgoing connections. Branching workflows are not supported yet.`
+      );
     }
   }
 
-  // 3. Cycle Detection via DFS
-  // Colors: 0 = unvisited, 1 = visiting (in recursion stack), 2 = visited
-  const state = new Map(nodes.map(n => [n.id, 0]));
+  // 6. Detect cycles using DFS
+  const state = new Map(
+    nodes.map((node) => [node.id, 0])
+  );
 
   function dfs(nodeId, path = []) {
     state.set(nodeId, 1);
     path.push(nodeId);
 
-    const neighbors = adjList.get(nodeId) || [];
-    for (const neighbor of neighbors) {
+    for (const neighbor of adjList.get(nodeId)) {
       if (state.get(neighbor) === 1) {
-        throw new Error(`Cyclic dependency detected: ${path.join(' -> ')} -> ${neighbor}`);
+        throw new Error(
+          `Cycle detected: ${path.join(' -> ')} -> ${neighbor}`
+        );
       }
+
       if (state.get(neighbor) === 0) {
         dfs(neighbor, path);
       }
@@ -94,20 +275,25 @@ export function validateWorkflowGraph(workflow) {
     }
   }
 
-  // 4. Structural integrity checks
-  for (const node of nodes) {
-    // Condition, MovingAverage, SMS must have inputs
-    if (['condition', 'movingAverage', 'sms'].includes(node.type) && inDegree.get(node.id) === 0) {
-      throw new Error(`Node "${node.id}" (${node.type}) is disconnected: it requires an upstream input connection.`);
+  // 7. Ensure all nodes are reachable from the sensor
+  const visited = new Set();
+
+  function visit(nodeId) {
+    if (visited.has(nodeId)) return;
+
+    visited.add(nodeId);
+
+    for (const neighbor of adjList.get(nodeId)) {
+      visit(neighbor);
     }
-    // SMS node must be terminal (no outgoing edges)
-    if (node.type === 'sms' && adjList.get(node.id).length > 0) {
-      throw new Error(`SMS Alert node "${node.id}" is a terminal action node and cannot have outgoing edges.`);
-    }
-    // Sensor node must not have inputs
-    if (node.type === 'sensor' && inDegree.get(node.id) > 0) {
-      throw new Error(`Sensor node "${node.id}" is a data source and cannot have incoming inputs.`);
-    }
+  }
+
+  visit(sensorNode.id);
+
+  if (visited.size !== nodes.length) {
+    throw new Error(
+      'Some workflow nodes are not connected to the sensor.'
+    );
   }
 
   return true;

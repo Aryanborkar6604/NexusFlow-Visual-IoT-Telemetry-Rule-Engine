@@ -6,10 +6,9 @@ import { sendMockSms } from './providers/mockSmsProvider.js';
 // In-memory alert history
 const inMemoryAlerts = [];
 
-// Prevent repeated alerts for the same workflow, node and device
-const triggerCooldowns = new Map();
+// Track conditions that have already triggered an alert
+const activeConditions = new Set();
 
-const COOLDOWN_MS = 5000;
 const MAX_ALERTS = 200;
 
 export class AlertEngine {
@@ -19,6 +18,28 @@ export class AlertEngine {
 
   setSocketServer(socketServer) {
     this.socketServer = socketServer;
+  }
+
+  // Create a unique key for each workflow condition
+  getConditionKey({ workflowId, nodeId, deviceId, factoryId }) {
+    return `${factoryId}:${workflowId}:${nodeId}:${deviceId}`;
+  }
+
+  // Reset alert state when a condition becomes false
+  resetCondition({
+    workflowId,
+    nodeId,
+    deviceId,
+    factoryId = 'FACTORY_01',
+  }) {
+    const key = this.getConditionKey({
+      workflowId,
+      nodeId,
+      deviceId,
+      factoryId,
+    });
+
+    activeConditions.delete(key);
   }
 
   async triggerAlert({
@@ -39,20 +60,22 @@ export class AlertEngine {
       return null;
     }
 
-    // Create a separate cooldown for each device
-    const cooldownKey = `${workflowId}:${nodeId}:${deviceId}`;
+    const conditionKey = this.getConditionKey({
+      workflowId,
+      nodeId,
+      deviceId,
+      factoryId,
+    });
 
-    const now = Date.now();
-    const lastTrigger = triggerCooldowns.get(cooldownKey) || 0;
-
-    if (now - lastTrigger < COOLDOWN_MS) {
+    // Prevent repeated alerts while condition stays active
+    if (activeConditions.has(conditionKey)) {
       return null;
     }
 
-    // Set cooldown immediately to prevent duplicate triggers
-    triggerCooldowns.set(cooldownKey, now);
+    // Mark condition as active immediately
+    activeConditions.add(conditionKey);
 
-    // Format the alert message
+    // Format alert message
     const formattedMessage = String(message).replace(
       /{{value}}/g,
       String(value ?? 'N/A')
@@ -96,7 +119,7 @@ export class AlertEngine {
       inMemoryAlerts.pop();
     }
 
-    // 3. Send live alert through Socket.IO
+    // 3. Broadcast alert through Socket.IO
     if (this.socketServer) {
       try {
         this.socketServer.emitToFactory(
@@ -133,12 +156,13 @@ export class AlertEngine {
     return alertRecord;
   }
 
-  // Get recent alerts from in-memory history
+  // Get recent alerts
   getRecentAlerts(limit = 50) {
-    const safeLimit = Math.max(
-      0,
-      Math.min(Number.parseInt(limit, 10) || 50, MAX_ALERTS)
-    );
+    const parsedLimit = Number.parseInt(limit, 10);
+
+    const safeLimit = Number.isFinite(parsedLimit)
+      ? Math.max(0, Math.min(parsedLimit, MAX_ALERTS))
+      : 50;
 
     return inMemoryAlerts.slice(0, safeLimit);
   }
