@@ -1,21 +1,39 @@
+
 import mongoose from 'mongoose';
 import { ENV } from './env.js';
 
-let isConnected = false;
-
+// Connect to MongoDB
 export async function connectDB() {
   try {
+    // Avoid creating another connection if already connected
+    if (mongoose.connection.readyState === 1) {
+      console.log('[MongoDB] Already connected.');
+      return true;
+    }
+
     const conn = await mongoose.connect(ENV.MONGODB_URI, {
       serverSelectionTimeoutMS: 5000,
     });
-    isConnected = true;
-    console.log(`[MongoDB] Connected: ${conn.connection.host}`);
-  } catch (err) {
-    isConnected = false;
-    console.warn(`[MongoDB] Warning: Database connection failed (${err.message}). In-memory RxJS stream pipeline will continue operating.`);
+
+    console.log(
+      `[MongoDB] Connected successfully: ${conn.connection.host}`
+    );
+
+    return true;
+  } catch (error) {
+    console.warn(
+      `[MongoDB] Connection failed: ${error.message}`
+    );
+
+    console.warn(
+      '[MongoDB] NexusFlow will continue using in-memory storage.'
+    );
+
+    return false;
   }
 }
 
+// Check actual MongoDB connection status
 export function isDbConnected() {
-  return isConnected;
+  return mongoose.connection.readyState === 1;
 }
