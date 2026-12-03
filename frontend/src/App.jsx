@@ -86,6 +86,13 @@ export default function App() {
   const [monitorLoading, setMonitorLoading] = useState(false);
   const [monitorRefresh, setMonitorRefresh] = useState(0);
   const [monitorError, setMonitorError] = useState('');
+  const [deviceKeysOpen, setDeviceKeysOpen] = useState(false);
+  const [deviceKeys, setDeviceKeys] = useState([]);
+  const [deviceKeysLoading, setDeviceKeysLoading] = useState(false);
+  const [deviceKeysError, setDeviceKeysError] = useState('');
+  const [deviceKeyBusy, setDeviceKeyBusy] = useState(false);
+  const [deviceKeySensorId, setDeviceKeySensorId] = useState('turbine-01');
+  const [createdDeviceKey, setCreatedDeviceKey] = useState('');
   const setActiveView = (view) => {
     setActiveViewState(view);
     if (view === 'monitor') setMonitorRefresh((value) => value + 1);
@@ -190,6 +197,16 @@ export default function App() {
       .finally(() => { if (!cancelled) setMonitorLoading(false); });
     return () => { cancelled = true; };
   }, [activeView, token, apiBase, liveSensorId, liveField, monitorRefresh]);
+  useEffect(() => {
+    if (!deviceKeysOpen || !token) return undefined;
+    let cancelled = false;
+    setDeviceKeysLoading(true); setDeviceKeysError('');
+    apiRequest(apiBase, '/api/device-keys', { token })
+      .then((keys) => { if (!cancelled) setDeviceKeys(keys); })
+      .catch((error) => { if (!cancelled) setDeviceKeysError(error.message); })
+      .finally(() => { if (!cancelled) setDeviceKeysLoading(false); });
+    return () => { cancelled = true; };
+  }, [deviceKeysOpen, token, apiBase]);
   const connectAccount = async (event) => {
     event.preventDefault();
     setConnectionBusy(true); setConnectionError('');
@@ -210,6 +227,42 @@ export default function App() {
     localStorage.removeItem('nexusflow.api.token'); localStorage.removeItem('nexusflow.api.user'); localStorage.removeItem('nexusflow.api.ruleId');
     setToken(''); setAccount(null); setRemoteRuleId(''); setConnectionStatus('offline'); setConnectionOpen(false);
     setRemoteRules([]); setHasLoadedRules(false);
+    setDeviceKeys([]); setCreatedDeviceKey(''); setDeviceKeysOpen(false);
+  };
+  const openDeviceKeys = () => {
+    if (!token) {
+      setConnectionOpen(true); setConnectionError('Sign in to manage device keys.'); return;
+    }
+    setDeviceKeySensorId(liveSensorId || 'turbine-01');
+    setCreatedDeviceKey(''); setDeviceKeysError(''); setDeviceKeysOpen(true);
+  };
+  const createDeviceCredential = async (event) => {
+    event.preventDefault();
+    setDeviceKeyBusy(true); setDeviceKeysError(''); setCreatedDeviceKey('');
+    try {
+      const created = await apiRequest(apiBase, '/api/device-keys', {
+        token, method: 'POST', body: JSON.stringify({ sensorId: deviceKeySensorId.trim() }),
+      });
+      setCreatedDeviceKey(created.deviceKey);
+      setDeviceKeys((all) => [{ _id: created._id, sensorId: created.sensorId, createdAt: created.createdAt, lastUsedAt: null }, ...all]);
+    } catch (error) { setDeviceKeysError(error.message); }
+    finally { setDeviceKeyBusy(false); }
+  };
+  const revokeDeviceCredential = async (key) => {
+    if (!window.confirm(`Revoke the key for “${key.sensorId}”? Devices using it will no longer be able to send telemetry.`)) return;
+    setDeviceKeyBusy(true); setDeviceKeysError('');
+    try {
+      await apiRequest(apiBase, `/api/device-keys/${encodeURIComponent(key._id)}`, { token, method: 'DELETE' });
+      setDeviceKeys((all) => all.filter((item) => item._id !== key._id));
+      setToast(`Device key for ${key.sensorId} revoked`); window.setTimeout(() => setToast(''), 3000);
+    } catch (error) { setDeviceKeysError(error.message); }
+    finally { setDeviceKeyBusy(false); }
+  };
+  const copyDeviceCredential = async () => {
+    try {
+      await navigator.clipboard.writeText(createdDeviceKey);
+      setToast('Device key copied'); window.setTimeout(() => setToast(''), 2500);
+    } catch { setDeviceKeysError('Clipboard access is unavailable. Select and copy the key manually.'); }
   };
   const sendTelemetry = async () => {
     if (!token) { setConnectionOpen(true); setConnectionError('Sign in to send telemetry to the API.'); return; }
@@ -382,7 +435,7 @@ export default function App() {
     <main className="workspace">
       <aside className="sidebar">
         <div className="side-top"><span className="section-label">AUTOMATIONS</span><button className="tiny-plus">+</button></div>
-        <button className="side-link muted" onClick={() => setActiveView('monitor')}>⌂ <span>Overview</span></button><button className={`side-link ${activeView === 'builder' ? 'selected-link' : 'muted'}`} onClick={() => setActiveView('builder')}>◈ <span>Rule builder</span><span className="side-count">{remoteRules.length || 1}</span></button><button className={`side-link ${activeView === 'monitor' ? 'selected-link' : 'muted'}`} onClick={() => setActiveView('monitor')}>◷ <span>Activity log</span></button>
+        <button className="side-link muted" onClick={() => setActiveView('monitor')}>⌂ <span>Overview</span></button><button className={`side-link ${activeView === 'builder' ? 'selected-link' : 'muted'}`} onClick={() => setActiveView('builder')}>◈ <span>Rule builder</span><span className="side-count">{remoteRules.length || 1}</span></button><button className={`side-link ${activeView === 'monitor' ? 'selected-link' : 'muted'}`} onClick={() => setActiveView('monitor')}>◷ <span>Activity log</span></button><button className={`side-link ${deviceKeysOpen ? 'selected-link' : 'muted'}`} onClick={openDeviceKeys}>⌁ <span>Device keys</span></button>
         <div className="side-separator"/><div className="side-top"><span className="section-label">YOUR RULES</span><button className="tiny-plus" aria-label="Create rule" onClick={createRule}>+</button></div>
         {remoteRules.length ? remoteRules.map((rule) => <div className={`rule-entry ${rule._id === remoteRuleId ? 'current' : ''}`} key={rule._id}><button className="rule-link" onClick={() => chooseRule(rule)}><span className={`rule-dot ${rule.enabled ? 'green' : 'gray'}`}/><span>{rule.name}</span></button><button className="rule-delete" title="Delete rule" aria-label={`Delete ${rule.name}`} onClick={(event) => deleteRule(event, rule)}>×</button></div>) : <div className="rule-entry current"><button className="rule-link current" onClick={() => setActiveView('builder')}><span className="rule-dot green"/><span>{ruleName}</span></button></div>}
         <div className="sidebar-footer"><div className="plan-icon">⌁</div><div><b>Starter workspace</b><small>2 of 5 rules active</small></div><span className="upgrade-arrow">↗</span></div>
@@ -417,6 +470,13 @@ export default function App() {
       </section>
     </main>
     {connectionOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setConnectionOpen(false); }}><form className="connect-modal" onSubmit={token ? (event) => event.preventDefault() : connectAccount}><div className="modal-kicker">NEXUSFLOW API</div><button type="button" className="modal-close" aria-label="Close" onClick={() => setConnectionOpen(false)}>×</button><h2>{token ? 'API connection' : 'Connect your workspace'}</h2><p>{token ? `Signed in as ${account?.email ?? 'your account'}.` : 'Sign in to save rules to MongoDB and receive live telemetry over WebSockets.'}</p><label className="modal-label">API base URL</label><input className="modal-input" type="url" required readOnly={Boolean(token)} value={connectionForm.url} onChange={(event) => setConnectionForm((form) => ({ ...form, url: event.target.value }))} placeholder="http://localhost:4000"/>{!token && <><div className="auth-tabs"><button type="button" className={authMode === 'login' ? 'active' : ''} onClick={() => { setAuthMode('login'); setConnectionError(''); }}>Sign in</button><button type="button" className={authMode === 'register' ? 'active' : ''} onClick={() => { setAuthMode('register'); setConnectionError(''); }}>Create account</button></div><label className="modal-label">Email</label><input className="modal-input" type="email" required autoComplete="email" value={connectionForm.email} onChange={(event) => setConnectionForm((form) => ({ ...form, email: event.target.value }))} placeholder="you@company.com"/><label className="modal-label">Password</label><input className="modal-input" type="password" required minLength={8} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={connectionForm.password} onChange={(event) => setConnectionForm((form) => ({ ...form, password: event.target.value }))} placeholder="At least 8 characters"/></>}{connectionError && <div className="connection-error">{connectionError}</div>}<div className="modal-actions">{token ? <><button type="button" className="disconnect-button" onClick={disconnectAccount}>Disconnect</button><button type="button" className="primary-button" onClick={() => setConnectionOpen(false)}>Done</button></> : <button type="submit" className="primary-button" disabled={connectionBusy}>{connectionBusy ? 'Connecting…' : authMode === 'login' ? 'Sign in' : 'Create account'}</button>}</div><small className="modal-footnote">The API stores your rules and account data. Passwords are never saved in this browser.</small></form></div>}
+    {deviceKeysOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) { setDeviceKeysOpen(false); setCreatedDeviceKey(''); } }}><section className="connect-modal device-keys-modal" role="dialog" aria-modal="true" aria-labelledby="device-keys-title"><div className="modal-kicker">HARDWARE ACCESS</div><button type="button" className="modal-close" aria-label="Close device key manager" onClick={() => { setDeviceKeysOpen(false); setCreatedDeviceKey(''); }}>×</button><h2 id="device-keys-title">Device keys</h2><p>Create one key per sensor. A key is only shown once and only authorizes telemetry from its assigned sensor.</p>
+      {createdDeviceKey && <div className="device-key-created"><b>Save this key now</b><span>It won’t be shown again after closing this dialog.</span><div className="device-key-secret"><code>{createdDeviceKey}</code><button type="button" className="secondary-button" onClick={copyDeviceCredential}>Copy</button></div></div>}
+      <form className="device-key-form" onSubmit={createDeviceCredential}><label className="modal-label" htmlFor="device-key-sensor">Sensor ID</label><input id="device-key-sensor" className="modal-input" required maxLength={128} value={deviceKeySensorId} onChange={(event) => setDeviceKeySensorId(event.target.value)} placeholder="turbine-01"/><div className="modal-actions"><button type="submit" className="primary-button" disabled={deviceKeyBusy || !deviceKeySensorId.trim()}>{deviceKeyBusy ? 'Working…' : 'Generate device key'}</button></div></form>
+      {deviceKeysError && <div className="connection-error">{deviceKeysError}</div>}
+      <div className="device-key-list-heading"><b>Active keys</b><span>{deviceKeys.length}</span></div>
+      {deviceKeysLoading ? <div className="device-key-empty">Loading device keys…</div> : deviceKeys.length ? <div className="device-key-list">{deviceKeys.map((key) => <div className="device-key-row" key={key._id}><div><b>{key.sensorId}</b><small>Created {new Date(key.createdAt).toLocaleDateString()} · Last used {key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : 'Never'}</small></div><button type="button" className="device-key-revoke" disabled={deviceKeyBusy} onClick={() => revokeDeviceCredential(key)}>Revoke</button></div>)}</div> : <div className="device-key-empty">No device keys yet. Generate one for your first sensor.</div>}
+      <small className="modal-footnote">Use the key as the <code>x-device-key</code> header on <code>POST /api/telemetry</code>.</small></section></div>}
     <div className="toast" data-visible={Boolean(toast)}>{toast}</div>
   </div>;
 }
