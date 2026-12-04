@@ -1,60 +1,179 @@
+
 import { Subject } from 'rxjs';
 import { Telemetry } from '../models/Telemetry.js';
 import { isDbConnected } from '../config/db.js';
 
-// In-memory RxJS streams keyed by deviceId
+// In-memory RxJS streams, one stream per device
 const deviceStreams = new Map();
 
+const DEFAULT_FACTORY_ID = 'FACTORY_01';
+
+const ALLOWED_FIELDS = [
+  'temperature',
+  'pressure',
+  'humidity',
+];
+
 /**
- * Returns or creates the RxJS Subject for a given deviceId
+ * Validate device ID
+ */
+function validateDeviceId(deviceId) {
+  if (
+    typeof deviceId !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,50}$/.test(deviceId)
+  ) {
+    throw new Error('Invalid or missing deviceId');
+  }
+}
+
+/**
+ * Validate factory ID
+ */
+function validateFactoryId(factoryId) {
+  if (
+    typeof factoryId !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,50}$/.test(factoryId)
+  ) {
+    throw new Error('Invalid factoryId');
+  }
+}
+
+/**
+ * Convert and validate sensor values
+ */
+function validateSensorValue(value, field) {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (
+    typeof value === 'boolean' ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    throw new Error(`Invalid ${field} value`);
+  }
+
+  const numericValue = Number(value);
+
+  if (!Number.isFinite(numericValue)) {
+    throw new Error(`${field} must be a valid finite number`);
+  }
+
+  return numericValue;
+}
+
+/**
+ * Validate timestamp
+ */
+function validateTimestamp(timestamp) {
+  const date = timestamp === undefined
+    ? new Date()
+    : new Date(timestamp);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error('Invalid telemetry timestamp');
+  }
+
+  return date;
+}
+
+/**
+ * Returns or creates an RxJS Subject for a device
  */
 export function getOrCreateDeviceStream(deviceId) {
+  validateDeviceId(deviceId);
+
   if (!deviceStreams.has(deviceId)) {
     deviceStreams.set(deviceId, new Subject());
   }
+
   return deviceStreams.get(deviceId);
 }
 
 /**
- * Ingests a telemetry reading:
- * 1. Synchronously pushes to live RxJS Subject (zero latency hot path)
- * 2. Decoupled asynchronous persistence to MongoDB time-series
- * 3. Broadcasts via Socket.IO
+ * Ingest a telemetry reading.
+ *
+ * 1. Validates incoming sensor data.
+ * 2. Pushes data into the RxJS stream.
+ * 3. Broadcasts readings through Socket.IO.
+ * 4. Saves readings asynchronously in MongoDB.
  */
 export function ingestReading(reading, socketServer = null) {
-  const { deviceId, factoryId = 'FACTORY_01', timestamp = new Date() } = reading;
-
-  if (!deviceId) {
-    throw new Error('Telemetry reading missing deviceId');
+  // Validate request body
+  if (
+    !reading ||
+    typeof reading !== 'object' ||
+    Array.isArray(reading)
+  ) {
+    throw new Error('Invalid telemetry reading');
   }
 
-  const safeNum = (val) => {
-    if (val === undefined || val === null) return undefined;
-    const n = Number(val);
-    return isNaN(n) ? undefined : n;
-  };
+  const {
+    deviceId,
+    factoryId = DEFAULT_FACTORY_ID,
+    timestamp,
+  } = reading;
 
+  validateDeviceId(deviceId);
+  validateFactoryId(factoryId);
+
+  // Validate timestamp
+  const validTimestamp = validateTimestamp(timestamp);
+
+  // Validate sensor measurements
+  const measurements = {};
+
+  for (const field of ALLOWED_FIELDS) {
+    measurements[field] = validateSensorValue(
+      reading[field],
+      field
+    );
+  }
+
+  // At least one sensor value is required
+  const hasValidMeasurement = ALLOWED_FIELDS.some(
+    (field) => measurements[field] !== undefined
+  );
+
+  if (!hasValidMeasurement) {
+    throw new Error('At least one valid sensor measurement is required');
+  }
+
+  // Create clean telemetry payload
   const payload = {
     deviceId,
     factoryId,
-    timestamp: new Date(timestamp),
-    temperature: safeNum(reading.temperature),
-    pressure: safeNum(reading.pressure),
-    humidity: safeNum(reading.humidity),
+    timestamp: validTimestamp,
+    ...measurements,
   };
 
-  // 1. Live stream broadcast (Hot path)
+  // 1. Push reading into the RxJS stream
   const stream$ = getOrCreateDeviceStream(deviceId);
+
   stream$.next(payload);
 
-  // 2. Real-time Socket.IO emission to dashboard
-  if (socketServer) {
-    socketServer.emitToFactory(factoryId, 'telemetry:update', payload);
+  // 2. Broadcast telemetry through Socket.IO
+  if (
+    socketServer &&
+    typeof socketServer.emitToFactory === 'function'
+  ) {
+    try {
+      socketServer.emitToFactory(
+        factoryId,
+        'telemetry:update',
+        payload
+      );
+    } catch (error) {
+      console.error(
+        '[Ingestion] Socket broadcast failed:',
+        error.message
+      );
+    }
   }
 
-  // 3. Decoupled asynchronous persistence (Fire-and-forget, non-blocking)
+  // 3. Persist telemetry asynchronously in MongoDB
   if (isDbConnected()) {
-    Telemetry.create({
+    const telemetryDocument = {
       timestamp: payload.timestamp,
       metadata: {
         deviceId: payload.deviceId,
@@ -63,8 +182,13 @@ export function ingestReading(reading, socketServer = null) {
       temperature: payload.temperature,
       pressure: payload.pressure,
       humidity: payload.humidity,
-    }).catch((err) => {
-      console.error(`[Ingestion] Failed to persist telemetry for ${deviceId}: ${err.message}`);
+    };
+
+    void Telemetry.create(telemetryDocument).catch((error) => {
+      console.error(
+        `[Ingestion] MongoDB persistence failed for ${deviceId}:`,
+        error.message
+      );
     });
   }
 
