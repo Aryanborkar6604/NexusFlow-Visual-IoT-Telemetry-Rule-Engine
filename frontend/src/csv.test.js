@@ -21,3 +21,12 @@ test('ignores points that do not contain a finite numeric field', () => {
   assert.match(csv, /sensor-a/);
   assert.doesNotMatch(csv, /sensor-b|sensor-c/);
 });
+
+test('keeps spreadsheet formula-like text cells inert', () => {
+  const csv = buildTelemetryCsv([
+    { timestamp: '2026-12-05T10:00:00.000Z', meta: { sensorId: ' =HYPERLINK("https://example.com")' }, measurements: { temperature: -4.5 } },
+  ], 'temperature');
+
+  assert.match(csv, /"' =HYPERLINK\(""https:\/\/example\.com""\)"/);
+  assert.match(csv, /"-4\.5"/);
+});
