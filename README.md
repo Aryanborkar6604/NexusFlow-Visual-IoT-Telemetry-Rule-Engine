@@ -17,6 +17,18 @@ The API defaults to `http://localhost:4000`. The frontend can override its initi
 
 Run backend checks with `npm test`; build the frontend with `npm run build:frontend`.
 
+## Simulate a device
+
+Create a device key in **Device keys** in the app and use its assigned sensor ID. In PowerShell, set the key and sensor ID, then start the simulator:
+
+```powershell
+$env:NEXUS_DEVICE_KEY = "paste-the-device-key"
+$env:NEXUS_SENSOR_ID = "turbine-01"
+npm run device:simulate
+```
+
+The simulator posts one sample every two seconds through device-key authentication. Optional settings are `NEXUS_API_URL` (defaults to `http://localhost:4000`), `NEXUS_MEASUREMENT` (defaults to `temperature`), `NEXUS_INTERVAL_MS` (250–3600000), and `NEXUS_START_VALUE` (defaults to `72.4`). Press Ctrl+C to stop it. The device key is not printed by the simulator.
+
 ## API surface
 
 - `GET /health` is a public health check.
