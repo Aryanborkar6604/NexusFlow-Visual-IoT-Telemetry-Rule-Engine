@@ -31,6 +31,18 @@ const stop = () => {
 process.once('SIGINT', stop);
 process.once('SIGTERM', stop);
 
+class TelemetryRequestError extends Error {
+  constructor(message, { retryable = false } = {}) {
+    super(message);
+    this.retryable = retryable;
+  }
+}
+
+const wait = (milliseconds) => new Promise((resolve) => {
+  const timer = setTimeout(() => { wakeTimer = undefined; resolve(); }, milliseconds);
+  wakeTimer = () => { clearTimeout(timer); wakeTimer = undefined; resolve(); };
+});
+
 async function sendReading(value) {
   activeRequest = new AbortController();
   const timeout = setTimeout(() => activeRequest?.abort(), 10_000);
@@ -47,7 +59,9 @@ async function sendReading(value) {
       signal: activeRequest.signal,
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(result?.error ?? `Telemetry request failed (${response.status}).`);
+    if (!response.ok) throw new TelemetryRequestError(result?.error ?? `Telemetry request failed (${response.status}).`, {
+      retryable: response.status === 408 || response.status === 429 || response.status >= 500,
+    });
     console.info(`${new Date().toLocaleTimeString()}  ${sensorId}  ${field}=${value.toFixed(2)}  accepted=${result?.accepted ?? 1}`);
   } finally {
     clearTimeout(timeout);
@@ -57,17 +71,23 @@ async function sendReading(value) {
 
 console.info(`Sending ${field} readings for ${sensorId} to ${endpoint}. Press Ctrl+C to stop.`);
 let value = startValue;
+let retryDelayMs = 1000;
 try {
   while (!stopped) {
-    try { await sendReading(value); }
-    catch (error) { if (!stopped) throw error; }
+    try {
+      await sendReading(value);
+      retryDelayMs = 1000;
+    } catch (error) {
+      if (stopped) break;
+      if (error instanceof TelemetryRequestError && !error.retryable) throw error;
+      console.warn(`Telemetry send failed: ${error.message}. Retrying in ${retryDelayMs / 1000}s.`);
+      await wait(retryDelayMs);
+      retryDelayMs = Math.min(retryDelayMs * 2, 30_000);
+      continue;
+    }
     if (stopped) break;
     value += (Math.random() - 0.5) * 0.8;
-    await new Promise((resolve) => {
-      const timer = setTimeout(resolve, intervalMs);
-      wakeTimer = () => { clearTimeout(timer); resolve(); };
-    });
-    wakeTimer = undefined;
+    await wait(intervalMs);
   }
 } finally {
   process.removeListener('SIGINT', stop);
