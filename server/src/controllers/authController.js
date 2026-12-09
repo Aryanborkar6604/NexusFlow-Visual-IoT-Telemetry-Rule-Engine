@@ -1,83 +1,254 @@
+
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
+
 import { User } from '../models/User.js';
 import { ENV } from '../config/env.js';
 import { isDbConnected } from '../config/db.js';
+import { sendEmail } from '../services/emailService.js';
 
-export async function login(req, res) {
-  const { email, password } = req.body;
-
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required.' });
+// Generate login JWT
+function generateToken(user) {
+  if (!ENV.JWT_SECRET) {
+    throw new Error('JWT_SECRET is not configured.');
   }
 
-  // Demo user fallback if database is not active
-  if (!isDbConnected()) {
-    const token = jwt.sign(
-      {
-        userId: 'demo_user_01',
-        email,
-        role: email.includes('admin') ? 'admin' : 'manager',
-        factoryId: ENV.DEFAULT_FACTORY_ID,
-      },
-      ENV.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+  return jwt.sign(
+    {
+      userId: user._id,
+      email: user.email,
+      role: user.role,
+      factoryId: user.factoryId,
+    },
+    ENV.JWT_SECRET,
+    { expiresIn: '24h' }
+  );
+}
 
-    return res.json({
-      token,
-      user: {
-        id: 'demo_user_01',
-        email,
-        role: email.includes('admin') ? 'admin' : 'manager',
-        factoryId: ENV.DEFAULT_FACTORY_ID,
-        name: 'Demo Manager',
-      },
-    });
-  }
-
+// REGISTER
+export async function register(req, res) {
   try {
-    let user = await User.findOne({ email });
-
-    // Seed default admin/manager on first login if not exists
-    if (!user) {
-      const passwordHash = await bcrypt.hash(password, 10);
-      user = await User.create({
-        email,
-        passwordHash,
-        role: email.includes('admin') ? 'admin' : 'manager',
-        factoryId: ENV.DEFAULT_FACTORY_ID,
-        name: email.split('@')[0],
+    if (!isDbConnected()) {
+      return res.status(503).json({
+        error: 'Database is not available.',
       });
-    } else {
-      const isMatch = await bcrypt.compare(password, user.passwordHash);
-      if (!isMatch) {
-        return res.status(401).json({ error: 'Invalid email or password' });
-      }
     }
 
-    const token = jwt.sign(
-      {
-        userId: user._id,
-        email: user.email,
-        role: user.role,
-        factoryId: user.factoryId,
-      },
-      ENV.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const { name, email, password } = req.body;
 
-    res.json({
+    if (!name || !email || !password) {
+      return res.status(400).json({
+        error: 'Name, email and password are required.',
+      });
+    }
+
+    if (typeof name !== 'string' ||
+        typeof email !== 'string' ||
+        typeof password !== 'string') {
+      return res.status(400).json({
+        error: 'Invalid input.',
+      });
+    }
+
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        error: 'Password must be between 8 and 128 characters.',
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const existingUser = await User.findOne({
+      email: normalizedEmail,
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        error: 'An account with this email already exists.',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    // Generate secure verification token
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+
+    const verificationTokenHash = crypto
+      .createHash('sha256')
+      .update(verificationToken)
+      .digest('hex');
+
+    const user = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      passwordHash,
+      role: 'viewer',
+      factoryId: ENV.DEFAULT_FACTORY_ID,
+      emailVerified: false,
+      emailVerificationTokenHash: verificationTokenHash,
+      emailVerificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+
+    const verificationUrl =
+      `${ENV.CLIENT_ORIGIN}/verify-email?token=${verificationToken}`;
+
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: 'Verify your NexusFlow account',
+        text: `Welcome to NexusFlow! Verify your email using this link: ${verificationUrl}`,
+        html: `
+          <h2>Welcome to NexusFlow!</h2>
+          <p>Thank you for registering.</p>
+          <p>Click below to verify your email address:</p>
+          <a href="${verificationUrl}">Verify Email</a>
+          <p>This link expires in 24 hours.</p>
+        `,
+      });
+    } catch (emailError) {
+      await User.deleteOne({ _id: user._id });
+
+      console.error('Verification email failed:', emailError.message);
+
+      return res.status(503).json({
+        error: 'Could not send verification email. Please try again.',
+      });
+    }
+
+    return res.status(201).json({
+      message: 'Registration successful. Please check your email to verify your account.',
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        error: 'An account with this email already exists.',
+      });
+    }
+
+    console.error('Registration error:', error.message);
+
+    return res.status(500).json({
+      error: 'Registration failed.',
+    });
+  }
+}
+
+// VERIFY EMAIL
+export async function verifyEmail(req, res) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({
+        error: 'Database is not available.',
+      });
+    }
+
+    const { token } = req.params;
+
+    if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
+      return res.status(400).json({
+        error: 'Invalid verification link.',
+      });
+    }
+
+    const tokenHash = crypto
+      .createHash('sha256')
+      .update(token)
+      .digest('hex');
+
+    const user = await User.findOne({
+      emailVerificationTokenHash: tokenHash,
+      emailVerificationExpires: { $gt: new Date() },
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        error: 'Verification link is invalid or expired.',
+      });
+    }
+
+    user.emailVerified = true;
+    user.emailVerificationTokenHash = null;
+    user.emailVerificationExpires = null;
+
+    await user.save();
+
+    return res.json({
+      message: 'Email verified successfully. You can now log in.',
+    });
+  } catch (error) {
+    console.error('Email verification error:', error.message);
+
+    return res.status(500).json({
+      error: 'Email verification failed.',
+    });
+  }
+}
+
+// LOGIN
+export async function login(req, res) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({
+        error: 'Database is not available. Please try again later.',
+      });
+    }
+
+    const { email, password } = req.body;
+
+    if (
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !email.trim() ||
+      !password
+    ) {
+      return res.status(400).json({
+        error: 'Email and password are required.',
+      });
+    }
+
+    const user = await User.findOne({
+      email: email.trim().toLowerCase(),
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        error: 'Invalid email or password.',
+      });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
+
+    if (!isMatch) {
+      return res.status(401).json({
+        error: 'Invalid email or password.',
+      });
+    }
+
+    if (!user.emailVerified) {
+      return res.status(403).json({
+        error: 'Please verify your email before logging in.',
+      });
+    }
+
+    const token = generateToken(user);
+
+    return res.json({
+      message: 'Login successful.',
       token,
       user: {
         id: user._id,
+        name: user.name,
         email: user.email,
         role: user.role,
         factoryId: user.factoryId,
-        name: user.name,
       },
     });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  } catch (error) {
+    console.error('Login error:', error.message);
+
+    return res.status(500).json({
+      error: 'Login failed.',
+    });
   }
 }

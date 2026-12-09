@@ -3,6 +3,13 @@ import mongoose from 'mongoose';
 
 const userSchema = new mongoose.Schema(
   {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      default: 'Operator',
+    },
+
     email: {
       type: String,
       required: [true, 'Email is required'],
@@ -33,10 +40,20 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
-    name: {
+    // Email verification
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+
+    emailVerificationTokenHash: {
       type: String,
-      default: 'Operator',
-      trim: true,
+      default: null,
+    },
+
+    emailVerificationExpires: {
+      type: Date,
+      default: null,
     },
   },
   {
