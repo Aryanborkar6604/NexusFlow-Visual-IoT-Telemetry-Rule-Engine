@@ -15,6 +15,7 @@ import { DashboardPage } from './pages/DashboardPage.jsx';
 import { WorkflowBuilderPage } from './pages/WorkflowBuilderPage.jsx';
 import { HistoryPage } from './pages/HistoryPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
+import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx';
 
 function AppLayout({ children }) {
   return (
@@ -27,7 +28,6 @@ function AppLayout({ children }) {
   );
 }
 
-// Protect dashboard pages
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
 
@@ -50,6 +50,12 @@ function AppRoutes() {
             ? <Navigate to="/" replace />
             : <LoginPage />
         }
+      />
+
+      {/* Public email verification page */}
+      <Route
+        path="/verify-email"
+        element={<VerifyEmailPage />}
       />
 
       <Route

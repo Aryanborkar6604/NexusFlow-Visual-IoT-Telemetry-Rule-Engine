@@ -43,9 +43,11 @@ export async function register(req, res) {
       });
     }
 
-    if (typeof name !== 'string' ||
-        typeof email !== 'string' ||
-        typeof password !== 'string') {
+    if (
+      typeof name !== 'string' ||
+      typeof email !== 'string' ||
+      typeof password !== 'string'
+    ) {
       return res.status(400).json({
         error: 'Invalid input.',
       });
@@ -71,7 +73,6 @@ export async function register(req, res) {
 
     const passwordHash = await bcrypt.hash(password, 12);
 
-    // Generate secure verification token
     const verificationToken = crypto.randomBytes(32).toString('hex');
 
     const verificationTokenHash = crypto
@@ -87,7 +88,9 @@ export async function register(req, res) {
       factoryId: ENV.DEFAULT_FACTORY_ID,
       emailVerified: false,
       emailVerificationTokenHash: verificationTokenHash,
-      emailVerificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      emailVerificationExpires: new Date(
+        Date.now() + 24 * 60 * 60 * 1000
+      ),
     });
 
     const verificationUrl =
@@ -109,7 +112,10 @@ export async function register(req, res) {
     } catch (emailError) {
       await User.deleteOne({ _id: user._id });
 
-      console.error('Verification email failed:', emailError.message);
+      console.error(
+        'Verification email failed:',
+        emailError.message
+      );
 
       return res.status(503).json({
         error: 'Could not send verification email. Please try again.',
@@ -117,7 +123,8 @@ export async function register(req, res) {
     }
 
     return res.status(201).json({
-      message: 'Registration successful. Please check your email to verify your account.',
+      message:
+        'Registration successful. Please check your email to verify your account.',
     });
   } catch (error) {
     if (error.code === 11000) {
@@ -217,7 +224,10 @@ export async function login(req, res) {
       });
     }
 
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    const isMatch = await bcrypt.compare(
+      password,
+      user.passwordHash
+    );
 
     if (!isMatch) {
       return res.status(401).json({
@@ -249,6 +259,153 @@ export async function login(req, res) {
 
     return res.status(500).json({
       error: 'Login failed.',
+    });
+  }
+}
+
+// FORGOT PASSWORD
+export async function forgotPassword(req, res) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({
+        error: 'Database is not available.',
+      });
+    }
+
+    const { email } = req.body;
+
+    if (typeof email !== 'string' || !email.trim()) {
+      return res.status(400).json({
+        error: 'Please enter your email address.',
+      });
+    }
+
+    const user = await User.findOne({
+      email: email.trim().toLowerCase(),
+      emailVerified: true,
+    });
+
+    const message =
+      'If a verified account exists, a password reset link will be sent to your email.';
+
+    if (!user) {
+      return res.json({ message });
+    }
+
+    const resetToken = crypto.randomBytes(32).toString('hex');
+
+    const resetTokenHash = crypto
+      .createHash('sha256')
+      .update(resetToken)
+      .digest('hex');
+
+    user.passwordResetTokenHash = resetTokenHash;
+    user.passwordResetExpires = new Date(
+      Date.now() + 60 * 60 * 1000
+    );
+
+    await user.save();
+
+    const resetUrl =
+      `${ENV.CLIENT_ORIGIN}/reset-password?token=${resetToken}`;
+
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: 'Reset your NexusFlow password',
+        text: `Use this link to reset your password: ${resetUrl}. It expires in one hour.`,
+        html: `
+          <h2>NexusFlow Password Reset</h2>
+          <p>We received a request to reset your password.</p>
+          <a href="${resetUrl}">Reset Password</a>
+          <p>This link expires in one hour.</p>
+          <p>If you did not request this, you can ignore this email.</p>
+        `,
+      });
+    } catch (emailError) {
+      user.passwordResetTokenHash = null;
+      user.passwordResetExpires = null;
+      await user.save();
+
+      console.error(
+        'Password reset email failed:',
+        emailError.message
+      );
+
+      return res.status(503).json({
+        error: 'Could not send password reset email. Please try again.',
+      });
+    }
+
+    return res.json({ message });
+  } catch (error) {
+    console.error('Forgot password error:', error.message);
+
+    return res.status(500).json({
+      error: 'Could not process password reset request.',
+    });
+  }
+}
+
+// RESET PASSWORD
+export async function resetPassword(req, res) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({
+        error: 'Database is not available.',
+      });
+    }
+
+    const { token, password } = req.body;
+
+    if (
+      typeof token !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(token) ||
+      typeof password !== 'string'
+    ) {
+      return res.status(400).json({
+        error: 'Invalid reset request.',
+      });
+    }
+
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        error: 'Password must be between 8 and 128 characters.',
+      });
+    }
+
+    const tokenHash = crypto
+      .createHash('sha256')
+      .update(token)
+      .digest('hex');
+
+    const user = await User.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpires: { $gt: new Date() },
+      emailVerified: true,
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        error: 'Reset link is invalid or expired. Please request a new one.',
+      });
+    }
+
+    user.passwordHash = await bcrypt.hash(password, 12);
+
+    user.passwordResetTokenHash = null;
+    user.passwordResetExpires = null;
+
+    await user.save();
+
+    return res.json({
+      message: 'Password reset successfully. You can now log in.',
+    });
+  } catch (error) {
+    console.error('Reset password error:', error.message);
+
+    return res.status(500).json({
+      error: 'Could not reset password.',
     });
   }
 }
