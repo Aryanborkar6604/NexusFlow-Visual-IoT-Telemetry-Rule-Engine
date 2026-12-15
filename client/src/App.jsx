@@ -16,6 +16,9 @@ import { WorkflowBuilderPage } from './pages/WorkflowBuilderPage.jsx';
 import { HistoryPage } from './pages/HistoryPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage.jsx';
+import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx';
+import { RegisterPage } from './pages/RegisterPage.jsx';
 
 function AppLayout({ children }) {
   return (
@@ -43,6 +46,7 @@ function AppRoutes() {
 
   return (
     <Routes>
+      {/* Login Page */}
       <Route
         path="/login"
         element={
@@ -52,12 +56,24 @@ function AppRoutes() {
         }
       />
 
-      {/* Public email verification page */}
+      {/* Email Verification Page */}
       <Route
         path="/verify-email"
         element={<VerifyEmailPage />}
       />
 
+      {/* Forgot Password Page */}
+      <Route
+        path="/forgot-password"
+        element={<ForgotPasswordPage />}
+      />
+
+      <Route
+        path="/reset-password"
+        element={<ResetPasswordPage />}
+    />
+
+      {/* Dashboard */}
       <Route
         path="/"
         element={
@@ -67,6 +83,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Workflow Builder */}
       <Route
         path="/builder"
         element={
@@ -76,6 +93,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Alert History */}
       <Route
         path="/history"
         element={
@@ -85,7 +103,21 @@ function AppRoutes() {
         }
       />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route
+        path="/register"
+        element={
+         isAuthenticated
+          ? <Navigate to="/" replace />
+          : <RegisterPage />
+       }
+      />
+
+
+      {/* Invalid Routes */}
+      <Route
+        path="*"
+        element={<Navigate to="/" replace />}
+      />
     </Routes>
   );
 }

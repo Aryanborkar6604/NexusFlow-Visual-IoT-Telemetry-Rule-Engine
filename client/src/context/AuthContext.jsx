@@ -11,33 +11,33 @@ import { authService } from '../services/authService.js';
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => authService.getCurrentUser());
   const [token, setToken] = useState(() => authService.getToken());
 
-  // Demo login for local development
+  const [user, setUser] = useState(() => {
+    const savedToken = authService.getToken();
+
+    return savedToken
+      ? authService.getCurrentUser()
+      : null;
+  });
+
+  // Remove old demo user data when no login token exists
   useEffect(() => {
     if (!token) {
-      const demoUser = {
-        id: 'demo_user_01',
-        name: 'Factory Manager',
-        email: 'manager@nexusflow.io',
-        role: 'manager',
-        factoryId: 'FACTORY_01',
-      };
-
-      // Development-only placeholder.
-      // The backend currently supports demo access without a token.
-      localStorage.setItem('nexusflow_user', JSON.stringify(demoUser));
-
-      setUser(demoUser);
+      localStorage.removeItem('nexusflow_user');
+      setUser(null);
     }
   }, [token]);
 
+  // Real email and password login
   const login = async (email, password) => {
     const data = await authService.login(email, password);
 
     localStorage.setItem('nexusflow_token', data.token);
-    localStorage.setItem('nexusflow_user', JSON.stringify(data.user));
+    localStorage.setItem(
+      'nexusflow_user',
+      JSON.stringify(data.user)
+    );
 
     setToken(data.token);
     setUser(data.user);
@@ -45,8 +45,13 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  // Logout
   const logout = () => {
     authService.logout();
+
+    localStorage.removeItem('nexusflow_token');
+    localStorage.removeItem('nexusflow_user');
+
     setToken(null);
     setUser(null);
   };
@@ -56,7 +61,7 @@ export function AuthProvider({ children }) {
     token,
     login,
     logout,
-    isAuthenticated: !!user,
+    isAuthenticated: Boolean(token && user),
   };
 
   return (
