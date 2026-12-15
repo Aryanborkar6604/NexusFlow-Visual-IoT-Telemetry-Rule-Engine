@@ -141,42 +141,66 @@ export default function App() {
     if (!token) { setConnectionStatus('offline'); return undefined; }
     setConnectionStatus('connecting');
     let socket;
-    try {
-      const socketUrl = `${apiBase.replace(/^http/, 'ws').replace(/\/$/, '')}/ws?token=${encodeURIComponent(token)}`;
-      socket = new WebSocket(socketUrl);
-    } catch {
-      setConnectionStatus('offline');
-      return undefined;
-    }
-    socket.onopen = () => {
-      setConnectionStatus('connected');
-      socket.send(JSON.stringify({ type: 'subscribe', sensorId: liveSensorId || '*' }));
+    let reconnectTimer;
+    let attempts = 0;
+    let disposed = false;
+    const socketUrl = `${apiBase.replace(/^http/, 'ws').replace(/\/$/, '')}/ws?token=${encodeURIComponent(token)}`;
+    const reconnect = () => {
+      if (disposed || reconnectTimer) return;
+      attempts += 1;
+      setConnectionStatus('reconnecting');
+      const delay = Math.min(1000 * (2 ** (attempts - 1)), 30_000);
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined;
+        connect();
+      }, delay);
     };
-    socket.onmessage = (event) => {
-      let message;
-      try { message = JSON.parse(event.data); } catch { return; }
-      if (message.type === 'telemetry' && message.data?.sensorId === liveSensorId) {
-        const sensor = nodes.find((node) => node.type === 'sensor' && node.data.sensorId === liveSensorId);
-        const field = liveField ?? Object.keys(message.data.measurements ?? {})[0];
-        const reading = Number(message.data.measurements?.[field]);
-        if (Number.isFinite(reading)) {
-          const unit = liveField === 'temperature' ? '°C' : liveField === 'pressure' ? 'kPa' : liveField === 'vibration' ? 'mm/s' : '';
-          setNodes((all) => all.map((node) => node.id === sensor?.id ? { ...node, data: { ...node.data, sampleValue: reading, value: `${reading} ${unit}`.trim(), liveAt: message.data.timestamp } } : node));
-          setTelemetryPoints((all) => [...all.filter((point) => point.timestamp !== message.data.timestamp), { timestamp: message.data.timestamp, value: reading }].slice(-100));
+    const connect = () => {
+      if (disposed) return;
+      try { socket = new WebSocket(socketUrl); }
+      catch { reconnect(); return; }
+      const currentSocket = socket;
+      currentSocket.onopen = () => {
+        if (disposed || socket !== currentSocket) return;
+        attempts = 0;
+        setConnectionStatus('connected');
+        currentSocket.send(JSON.stringify({ type: 'subscribe', sensorId: liveSensorId || '*' }));
+      };
+      currentSocket.onmessage = (event) => {
+        if (disposed || socket !== currentSocket) return;
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.type === 'telemetry' && message.data?.sensorId === liveSensorId) {
+          const field = liveField ?? Object.keys(message.data.measurements ?? {})[0];
+          const reading = Number(message.data.measurements?.[field]);
+          if (Number.isFinite(reading)) {
+            const unit = liveField === 'temperature' ? '°C' : liveField === 'pressure' ? 'kPa' : liveField === 'vibration' ? 'mm/s' : '';
+            setNodes((all) => all.map((node) => node.type === 'sensor' && node.data.sensorId === liveSensorId ? { ...node, data: { ...node.data, sampleValue: reading, value: `${reading} ${unit}`.trim(), liveAt: message.data.timestamp } } : node));
+            setTelemetryPoints((all) => [...all.filter((point) => point.timestamp !== message.data.timestamp), { timestamp: message.data.timestamp, value: reading }].slice(-100));
+          }
         }
-      }
-      if (message.type === 'alert') {
-        setAlertHistory((all) => [message.data, ...all].slice(0, 30));
-        setToast(`Alert received: ${message.data?.message ?? 'Rule action triggered'}`);
-        window.setTimeout(() => setToast(''), 4000);
-      }
-      if (message.type === 'alert-status') {
-        setAlertHistory((all) => all.map((alert) => alert._id === message.data?._id ? { ...alert, ...message.data } : alert));
-      }
+        if (message.type === 'alert') {
+          setAlertHistory((all) => [message.data, ...all].slice(0, 30));
+          setToast(`Alert received: ${message.data?.message ?? 'Rule action triggered'}`);
+          window.setTimeout(() => setToast(''), 4000);
+        }
+        if (message.type === 'alert-status') {
+          setAlertHistory((all) => all.map((alert) => alert._id === message.data?._id ? { ...alert, ...message.data } : alert));
+        }
+      };
+      currentSocket.onerror = () => { if (socket === currentSocket) currentSocket.close(); };
+      currentSocket.onclose = (event) => {
+        if (disposed || socket !== currentSocket) return;
+        if (event.code === 1008) setConnectionStatus('offline');
+        else reconnect();
+      };
     };
-    socket.onerror = () => setConnectionStatus('offline');
-    socket.onclose = () => setConnectionStatus('offline');
-    return () => { socket.close(); };
+    connect();
+    return () => {
+      disposed = true;
+      window.clearTimeout(reconnectTimer);
+      socket?.close();
+    };
   }, [token, apiBase, liveSensorId, liveField]);
   useEffect(() => {
     if (activeView !== 'monitor' || !token) return undefined;
@@ -466,7 +490,7 @@ export default function App() {
       <div className="top-center"><span className="crumb-muted">Automation</span><span className="crumb-slash">/</span><span>{ruleName}</span><span className="unsaved-dot" title={saved}/></div>
       <div className="top-actions"><span className="save-state">✓ {saved}</span><button className={`connect-button ${token ? 'connected' : ''}`} onClick={() => { setConnectionForm((form) => ({ ...form, url: apiBase })); setConnectionError(''); setConnectionOpen(true); }}><i/>{token ? account?.email ?? 'Connected' : 'Connect API'}</button>{token && <button className="disconnect-button" onClick={disconnectAccount}>Disconnect</button>}<button className="publish-button" onClick={save}>Save rule <span>↗</span></button></div>
     </header>
-    <div className="page-tabs"><button className={`tab ${activeView === 'builder' ? 'active' : ''}`} onClick={() => setActiveView('builder')}>◈ <span>Rule builder</span></button><button className={`tab ${activeView === 'monitor' ? 'active' : ''}`} onClick={() => setActiveView('monitor')}>▥ <span>Live monitor</span></button><div className="tabs-right"><span className={`status-pill ${connectionStatus}`}><i/> {connectionStatus === 'connected' ? 'Live stream connected' : connectionStatus === 'connecting' ? 'Connecting to API…' : 'Local preview mode'}</span><button className="icon-button">⋯</button></div></div>
+    <div className="page-tabs"><button className={`tab ${activeView === 'builder' ? 'active' : ''}`} onClick={() => setActiveView('builder')}>◈ <span>Rule builder</span></button><button className={`tab ${activeView === 'monitor' ? 'active' : ''}`} onClick={() => setActiveView('monitor')}>▥ <span>Live monitor</span></button><div className="tabs-right"><span className={`status-pill ${connectionStatus}`}><i/> {connectionStatus === 'connected' ? 'Live stream connected' : connectionStatus === 'connecting' ? 'Connecting to API…' : connectionStatus === 'reconnecting' ? 'Reconnecting…' : 'Local preview mode'}</span><button className="icon-button">⋯</button></div></div>
     <main className="workspace">
       <aside className="sidebar">
         <div className="side-top"><span className="section-label">AUTOMATIONS</span><button className="tiny-plus">+</button></div>
@@ -501,7 +525,7 @@ export default function App() {
           </aside>
         </div>
         <div className="bottom-panel"><div className="panel-title"><span className="panel-grip">⠿</span><div><b>Node library</b><small>Drag a block onto the canvas to extend your flow</small></div></div><div className="library-items">{library.map((item) => <button key={item.type} className="library-card" onClick={() => addNode(item)}><span className={`library-icon ${item.className}`}>{item.icon}</span><span><b>{item.name}</b><small>{item.desc}</small></span><span className="add-symbol">+</span></button>)}</div></div>
-        </> : <div className="monitor-view"><div className="monitor-heading"><div><div className="eyebrow"><span className={`rule-dot ${connectionStatus === 'connected' ? 'green' : 'gray'}`}/> LIVE TELEMETRY</div><h1>Monitor</h1><p>Recent sensor readings and rule actions from your connected workspace.</p></div><button className="secondary-button" onClick={() => setActiveView('builder')}>◈ <span>Back to rule</span></button></div>{!token ? <div className="monitor-empty"><span>◌</span><h3>Connect to your NexusFlow API</h3><p>Sign in to load telemetry history and recent alert actions.</p><button className="primary-button" onClick={() => setConnectionOpen(true)}>Connect API</button></div> : <><div className="monitor-stats"><div className="monitor-stat"><span>DEVICE</span><b>{liveSensorId || 'No sensor selected'}</b></div><div className="monitor-stat"><span>MEASUREMENT</span><b>{liveField}</b></div><div className="monitor-stat"><span>LATEST READING</span><b>{chartData.length ? `${chartData.at(-1).value} ${liveField === 'temperature' ? '°C' : liveField === 'pressure' ? 'kPa' : liveField === 'vibration' ? 'mm/s' : ''}` : 'Waiting for data'}</b></div><div className="monitor-stat"><span>STREAM STATUS</span><b className={connectionStatus}>{connectionStatus === 'connected' ? 'Connected' : connectionStatus === 'connecting' ? 'Connecting' : 'Offline'}</b></div></div>{monitorError && <div className="monitor-error">{monitorError}</div>}<div className="monitor-grid"><section className="monitor-card chart-card"><div className="monitor-card-heading"><div><b>{liveSensorId} readings</b><small>Most recent {chartData.length} values · {liveField}</small></div><div className="monitor-actions"><button className="tool-button" onClick={() => setActiveView('monitor')} title="Refresh">↻</button><button className="secondary-button" onClick={exportTelemetryCsv}>⇩ <span>Export CSV</span></button></div></div>{monitorLoading && !chartData.length ? <div className="chart-empty">Loading telemetry…</div> : chartData.length ? <><svg className="telemetry-chart" viewBox="0 0 600 170" preserveAspectRatio="none" role="img" aria-label={`${liveField} telemetry chart`}><line x1="0" y1="30" x2="600" y2="30"/><line x1="0" y1="86" x2="600" y2="86"/><line x1="0" y1="142" x2="600" y2="142"/><polyline points={chartCoordinates}/>{chartData.map((point, index) => chartData.length < 26 ? <circle key={`${point.timestamp}-${index}`} cx={chartData.length < 2 ? 300 : (index / (chartData.length - 1)) * 600} cy={142 - ((point.value - chartMin) / (chartMax - chartMin || 1)) * 112} r="2.5"/> : null)}</svg><div className="chart-axis"><span>{new Date(chartData[0].timestamp).toLocaleTimeString()}</span><span>{new Date(chartData.at(-1).timestamp).toLocaleTimeString()}</span></div></> : <div className="chart-empty">No telemetry yet. Select the sensor node and send a live sample.</div>}</section><section className="monitor-card alerts-card"><div className="monitor-card-heading"><div><b>Recent rule actions</b><small>Most recent alert events</small></div><span className="alert-count">{alertHistory.length}</span></div>{alertHistory.length ? <div className="alert-list">{alertHistory.map((alert, index) => <div className="alert-item" key={alert._id ?? `${alert.timestamp}-${index}`}><span className="alert-icon">↗</span><div><b>{alert.ruleName ?? 'Rule alert'}</b><p>{alert.message}</p><small>{alert.sensorId} · {new Date(alert.timestamp).toLocaleString()}</small></div>{alert.resolutionStatus === 'resolved' ? <span className="alert-state resolved">RESOLVED</span> : <><span className={`alert-state ${alert.resolutionStatus === 'acknowledged' ? 'acknowledged' : 'open'}`}>{alert.resolutionStatus === 'acknowledged' ? 'ACKNOWLEDGED' : 'OPEN'}</span>{alert.resolutionStatus !== 'acknowledged' && <button className="alert-action" onClick={() => updateAlertStatus(alert, 'acknowledged')}>Acknowledge</button>}<button className="alert-action" onClick={() => updateAlertStatus(alert, 'resolved')}>Resolve</button></>}</div>)}</div> : <div className="chart-empty">No alert actions recorded yet.</div>}</section></div></>}</div>}
+        </> : <div className="monitor-view"><div className="monitor-heading"><div><div className="eyebrow"><span className={`rule-dot ${connectionStatus === 'connected' ? 'green' : 'gray'}`}/> LIVE TELEMETRY</div><h1>Monitor</h1><p>Recent sensor readings and rule actions from your connected workspace.</p></div><button className="secondary-button" onClick={() => setActiveView('builder')}>◈ <span>Back to rule</span></button></div>{!token ? <div className="monitor-empty"><span>◌</span><h3>Connect to your NexusFlow API</h3><p>Sign in to load telemetry history and recent alert actions.</p><button className="primary-button" onClick={() => setConnectionOpen(true)}>Connect API</button></div> : <><div className="monitor-stats"><div className="monitor-stat"><span>DEVICE</span><b>{liveSensorId || 'No sensor selected'}</b></div><div className="monitor-stat"><span>MEASUREMENT</span><b>{liveField}</b></div><div className="monitor-stat"><span>LATEST READING</span><b>{chartData.length ? `${chartData.at(-1).value} ${liveField === 'temperature' ? '°C' : liveField === 'pressure' ? 'kPa' : liveField === 'vibration' ? 'mm/s' : ''}` : 'Waiting for data'}</b></div><div className="monitor-stat"><span>STREAM STATUS</span><b className={connectionStatus}>{connectionStatus === 'connected' ? 'Connected' : connectionStatus === 'connecting' ? 'Connecting' : connectionStatus === 'reconnecting' ? 'Reconnecting' : 'Offline'}</b></div></div>{monitorError && <div className="monitor-error">{monitorError}</div>}<div className="monitor-grid"><section className="monitor-card chart-card"><div className="monitor-card-heading"><div><b>{liveSensorId} readings</b><small>Most recent {chartData.length} values · {liveField}</small></div><div className="monitor-actions"><button className="tool-button" onClick={() => setActiveView('monitor')} title="Refresh">↻</button><button className="secondary-button" onClick={exportTelemetryCsv}>⇩ <span>Export CSV</span></button></div></div>{monitorLoading && !chartData.length ? <div className="chart-empty">Loading telemetry…</div> : chartData.length ? <><svg className="telemetry-chart" viewBox="0 0 600 170" preserveAspectRatio="none" role="img" aria-label={`${liveField} telemetry chart`}><line x1="0" y1="30" x2="600" y2="30"/><line x1="0" y1="86" x2="600" y2="86"/><line x1="0" y1="142" x2="600" y2="142"/><polyline points={chartCoordinates}/>{chartData.map((point, index) => chartData.length < 26 ? <circle key={`${point.timestamp}-${index}`} cx={chartData.length < 2 ? 300 : (index / (chartData.length - 1)) * 600} cy={142 - ((point.value - chartMin) / (chartMax - chartMin || 1)) * 112} r="2.5"/> : null)}</svg><div className="chart-axis"><span>{new Date(chartData[0].timestamp).toLocaleTimeString()}</span><span>{new Date(chartData.at(-1).timestamp).toLocaleTimeString()}</span></div></> : <div className="chart-empty">No telemetry yet. Select the sensor node and send a live sample.</div>}</section><section className="monitor-card alerts-card"><div className="monitor-card-heading"><div><b>Recent rule actions</b><small>Most recent alert events</small></div><span className="alert-count">{alertHistory.length}</span></div>{alertHistory.length ? <div className="alert-list">{alertHistory.map((alert, index) => <div className="alert-item" key={alert._id ?? `${alert.timestamp}-${index}`}><span className="alert-icon">↗</span><div><b>{alert.ruleName ?? 'Rule alert'}</b><p>{alert.message}</p><small>{alert.sensorId} · {new Date(alert.timestamp).toLocaleString()}</small></div>{alert.resolutionStatus === 'resolved' ? <span className="alert-state resolved">RESOLVED</span> : <><span className={`alert-state ${alert.resolutionStatus === 'acknowledged' ? 'acknowledged' : 'open'}`}>{alert.resolutionStatus === 'acknowledged' ? 'ACKNOWLEDGED' : 'OPEN'}</span>{alert.resolutionStatus !== 'acknowledged' && <button className="alert-action" onClick={() => updateAlertStatus(alert, 'acknowledged')}>Acknowledge</button>}<button className="alert-action" onClick={() => updateAlertStatus(alert, 'resolved')}>Resolve</button></>}</div>)}</div> : <div className="chart-empty">No alert actions recorded yet.</div>}</section></div></>}</div>}
       </section>
     </main>
     {connectionOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setConnectionOpen(false); }}><form className="connect-modal" onSubmit={token ? (event) => event.preventDefault() : connectAccount}><div className="modal-kicker">NEXUSFLOW API</div><button type="button" className="modal-close" aria-label="Close" onClick={() => setConnectionOpen(false)}>×</button><h2>{token ? 'API connection' : 'Connect your workspace'}</h2><p>{token ? `Signed in as ${account?.email ?? 'your account'}.` : 'Sign in to save rules to MongoDB and receive live telemetry over WebSockets.'}</p><label className="modal-label">API base URL</label><input className="modal-input" type="url" required readOnly={Boolean(token)} value={connectionForm.url} onChange={(event) => setConnectionForm((form) => ({ ...form, url: event.target.value }))} placeholder="http://localhost:4000"/>{!token && <><div className="auth-tabs"><button type="button" className={authMode === 'login' ? 'active' : ''} onClick={() => { setAuthMode('login'); setConnectionError(''); }}>Sign in</button><button type="button" className={authMode === 'register' ? 'active' : ''} onClick={() => { setAuthMode('register'); setConnectionError(''); }}>Create account</button></div><label className="modal-label">Email</label><input className="modal-input" type="email" required autoComplete="email" value={connectionForm.email} onChange={(event) => setConnectionForm((form) => ({ ...form, email: event.target.value }))} placeholder="you@company.com"/><label className="modal-label">Password</label><input className="modal-input" type="password" required minLength={8} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={connectionForm.password} onChange={(event) => setConnectionForm((form) => ({ ...form, password: event.target.value }))} placeholder="At least 8 characters"/></>}{connectionError && <div className="connection-error">{connectionError}</div>}<div className="modal-actions">{token ? <><button type="button" className="disconnect-button" onClick={disconnectAccount}>Disconnect</button><button type="button" className="primary-button" onClick={() => setConnectionOpen(false)}>Done</button></> : <button type="submit" className="primary-button" disabled={connectionBusy}>{connectionBusy ? 'Connecting…' : authMode === 'login' ? 'Sign in' : 'Create account'}</button>}</div><small className="modal-footnote">The API stores your rules and account data. Passwords are never saved in this browser.</small></form></div>}
