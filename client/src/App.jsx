@@ -11,9 +11,12 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { SocketProvider } from './context/SocketContext.jsx';
 
 import { Navbar } from './components/common/Navbar.jsx';
+
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { WorkflowBuilderPage } from './pages/WorkflowBuilderPage.jsx';
 import { HistoryPage } from './pages/HistoryPage.jsx';
+import { ProfilePage } from './pages/ProfilePage.jsx';
+
 import { LoginPage } from './pages/LoginPage.jsx';
 import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage.jsx';
@@ -24,6 +27,7 @@ function AppLayout({ children }) {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <Navbar />
+
       <main className="flex-1 overflow-x-hidden">
         {children}
       </main>
@@ -68,10 +72,21 @@ function AppRoutes() {
         element={<ForgotPasswordPage />}
       />
 
+      {/* Reset Password Page */}
       <Route
         path="/reset-password"
         element={<ResetPasswordPage />}
-    />
+      />
+
+      {/* Register Page */}
+      <Route
+        path="/register"
+        element={
+          isAuthenticated
+            ? <Navigate to="/" replace />
+            : <RegisterPage />
+        }
+      />
 
       {/* Dashboard */}
       <Route
@@ -103,15 +118,15 @@ function AppRoutes() {
         }
       />
 
+      {/* My Profile */}
       <Route
-        path="/register"
+        path="/profile"
         element={
-         isAuthenticated
-          ? <Navigate to="/" replace />
-          : <RegisterPage />
-       }
+          <ProtectedRoute>
+            <ProfilePage />
+          </ProtectedRoute>
+        }
       />
-
 
       {/* Invalid Routes */}
       <Route

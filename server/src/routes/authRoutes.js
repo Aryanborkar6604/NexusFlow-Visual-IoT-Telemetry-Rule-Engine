@@ -7,7 +7,12 @@ import {
   login,
   forgotPassword,
   resetPassword,
+  getProfile,
+  updateProfile,
+  changePassword,
 } from '../controllers/authController.js';
+
+import { authenticate } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
@@ -21,5 +26,10 @@ router.post('/login', login);
 // Forgot password and reset password
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
+
+// Protected profile routes
+router.get('/profile', authenticate, getProfile);
+router.put('/profile', authenticate, updateProfile);
+router.put('/change-password', authenticate, changePassword);
 
 export default router;

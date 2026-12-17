@@ -409,3 +409,159 @@ export async function resetPassword(req, res) {
     });
   }
 }
+
+// GET PROFILE
+export async function getProfile(req, res) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({
+        error: 'Database is not available.',
+      });
+    }
+
+    const user = await User.findById(req.user.userId).select(
+      'name email role factoryId emailVerified createdAt'
+    );
+
+    if (!user) {
+      return res.status(404).json({
+        error: 'User not found.',
+      });
+    }
+
+    return res.json({
+      message: 'Profile fetched successfully.',
+      user,
+    });
+  } catch (error) {
+    console.error('Get profile error:', error.message);
+
+    return res.status(500).json({
+      error: 'Could not fetch profile.',
+    });
+  }
+}
+
+// UPDATE PROFILE
+export async function updateProfile(req, res) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({
+        error: 'Database is not available.',
+      });
+    }
+
+    const { name } = req.body;
+
+    if (typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({
+        error: 'Name is required.',
+      });
+    }
+
+    if (name.trim().length > 100) {
+      return res.status(400).json({
+        error: 'Name cannot exceed 100 characters.',
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.userId,
+      { name: name.trim() },
+      {
+        new: true,
+        runValidators: true,
+      }
+    ).select('name email role factoryId emailVerified');
+
+    if (!user) {
+      return res.status(404).json({
+        error: 'User not found.',
+      });
+    }
+
+    return res.json({
+      message: 'Profile updated successfully.',
+      user,
+    });
+  } catch (error) {
+    console.error('Update profile error:', error.message);
+
+    return res.status(500).json({
+      error: 'Could not update profile.',
+    });
+  }
+}
+
+// CHANGE PASSWORD
+export async function changePassword(req, res) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({
+        error: 'Database is not available.',
+      });
+    }
+
+    const { currentPassword, newPassword } = req.body;
+
+    if (
+      typeof currentPassword !== 'string' ||
+      typeof newPassword !== 'string' ||
+      !currentPassword ||
+      !newPassword
+    ) {
+      return res.status(400).json({
+        error: 'Current password and new password are required.',
+      });
+    }
+
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({
+        error: 'New password must be between 8 and 128 characters.',
+      });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        error: 'New password must be different from current password.',
+      });
+    }
+
+    const user = await User.findById(req.user.userId);
+
+    if (!user) {
+      return res.status(404).json({
+        error: 'User not found.',
+      });
+    }
+
+    const isMatch = await bcrypt.compare(
+      currentPassword,
+      user.passwordHash
+    );
+
+    if (!isMatch) {
+      return res.status(400).json({
+        error: 'Current password is incorrect.',
+      });
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, 12);
+
+    // Invalidate any outstanding password reset link
+    user.passwordResetTokenHash = null;
+    user.passwordResetExpires = null;
+
+    await user.save();
+
+    return res.json({
+      message: 'Password changed successfully. Please log in again.',
+    });
+  } catch (error) {
+    console.error('Change password error:', error.message);
+
+    return res.status(500).json({
+      error: 'Could not change password.',
+    });
+  }
+}

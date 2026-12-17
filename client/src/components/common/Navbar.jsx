@@ -9,6 +9,7 @@ import {
   Wifi,
   WifiOff,
   LogOut,
+  UserRound,
 } from 'lucide-react';
 
 import { useSocket } from '../../context/SocketContext.jsx';
@@ -55,6 +56,7 @@ export function Navbar() {
             <span className="font-bold text-lg text-white tracking-tight">
               Nexus<span className="text-blue-400">Flow</span>
             </span>
+
             <span className="hidden sm:inline-block ml-2 text-xs font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
               IoT Automation
             </span>
@@ -78,7 +80,9 @@ export function Navbar() {
                 }`}
               >
                 <Icon className="w-4 h-4" />
-                <span className="hidden md:inline">{link.label}</span>
+                <span className="hidden md:inline">
+                  {link.label}
+                </span>
               </Link>
             );
           })}
@@ -94,7 +98,9 @@ export function Navbar() {
             className="flex items-center gap-1.5 text-xs bg-red-950/60 hover:bg-red-900/80 text-red-300 border border-red-800/60 px-2.5 py-1.5 rounded-md font-medium transition-all shadow-sm active:scale-95"
           >
             <Flame className="w-3.5 h-3.5 text-red-400 animate-pulse" />
-            <span className="hidden sm:inline">Simulate Spike</span>
+            <span className="hidden sm:inline">
+              Simulate Spike
+            </span>
           </button>
 
           {/* Socket Connection */}
@@ -108,15 +114,33 @@ export function Navbar() {
             {isConnected ? (
               <>
                 <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden sm:inline font-mono">LIVE</span>
+                <span className="hidden sm:inline font-mono">
+                  LIVE
+                </span>
               </>
             ) : (
               <>
                 <WifiOff className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden sm:inline font-mono">RECONNECTING</span>
+                <span className="hidden sm:inline font-mono">
+                  RECONNECTING
+                </span>
               </>
             )}
           </div>
+
+          {/* My Profile */}
+          <Link
+            to="/profile"
+            title="My Profile"
+            className={`flex items-center gap-2 text-xs px-3 py-2 rounded-md font-medium transition-colors border ${
+              location.pathname === '/profile'
+                ? 'bg-blue-600 text-white border-blue-500'
+                : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-blue-900/70 hover:text-blue-300'
+            }`}
+          >
+            <UserRound className="w-4 h-4" />
+            <span>My Profile</span>
+          </Link>
 
           {/* Logout */}
           <button
@@ -133,3 +157,5 @@ export function Navbar() {
     </header>
   );
 }
+
+export default Navbar;
