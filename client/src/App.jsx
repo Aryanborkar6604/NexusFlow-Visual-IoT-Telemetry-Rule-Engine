@@ -16,6 +16,7 @@ import { DashboardPage } from './pages/DashboardPage.jsx';
 import { WorkflowBuilderPage } from './pages/WorkflowBuilderPage.jsx';
 import { HistoryPage } from './pages/HistoryPage.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
+import { DeviceManagementPage } from './pages/DeviceManagementPage.jsx';
 
 import { LoginPage } from './pages/LoginPage.jsx';
 import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx';
@@ -50,7 +51,7 @@ function AppRoutes() {
 
   return (
     <Routes>
-      {/* Login Page */}
+      {/* Login */}
       <Route
         path="/login"
         element={
@@ -60,25 +61,25 @@ function AppRoutes() {
         }
       />
 
-      {/* Email Verification Page */}
+      {/* Email Verification */}
       <Route
         path="/verify-email"
         element={<VerifyEmailPage />}
       />
 
-      {/* Forgot Password Page */}
+      {/* Forgot Password */}
       <Route
         path="/forgot-password"
         element={<ForgotPasswordPage />}
       />
 
-      {/* Reset Password Page */}
+      {/* Reset Password */}
       <Route
         path="/reset-password"
         element={<ResetPasswordPage />}
       />
 
-      {/* Register Page */}
+      {/* Register */}
       <Route
         path="/register"
         element={
@@ -114,6 +115,16 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <HistoryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Device Management */}
+      <Route
+        path="/devices"
+        element={
+          <ProtectedRoute>
+            <DeviceManagementPage />
           </ProtectedRoute>
         }
       />
