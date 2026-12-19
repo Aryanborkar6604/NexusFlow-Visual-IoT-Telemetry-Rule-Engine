@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
+import { Pencil, Trash2, X, Save, RefreshCw } from 'lucide-react';
 
 export function DeviceManagementPage() {
   const [devices, setDevices] = useState([]);
@@ -10,6 +11,8 @@ export function DeviceManagementPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const [editingDeviceId, setEditingDeviceId] = useState(null);
+
   const [formData, setFormData] = useState({
     deviceId: '',
     name: '',
@@ -18,13 +21,19 @@ export function DeviceManagementPage() {
     description: '',
   });
 
+  const [editForm, setEditForm] = useState({
+    name: '',
+    deviceType: '',
+    location: '',
+    description: '',
+  });
+
+  // Fetch all devices
   async function fetchDevices() {
     try {
       setLoading(true);
-      setError('');
 
       const response = await apiClient.get('/devices');
-
       const data = response.data;
 
       setDevices(
@@ -33,8 +42,11 @@ export function DeviceManagementPage() {
           : data.devices || data.data?.devices || []
       );
     } catch (err) {
+      console.error('Fetch devices error:', err);
+
       setError(
         err.response?.data?.message ||
+        err.message ||
         'Unable to load devices.'
       );
     } finally {
@@ -42,6 +54,7 @@ export function DeviceManagementPage() {
     }
   }
 
+  // Handle registration form changes
   function handleChange(event) {
     const { name, value } = event.target;
 
@@ -51,6 +64,7 @@ export function DeviceManagementPage() {
     }));
   }
 
+  // Register a device
   async function handleSubmit(event) {
     event.preventDefault();
 
@@ -60,15 +74,23 @@ export function DeviceManagementPage() {
     try {
       setSaving(true);
 
-      await apiClient.post('/devices', {
+      const deviceData = {
         deviceId: formData.deviceId.trim().toUpperCase(),
         name: formData.name.trim(),
         deviceType: formData.deviceType.trim(),
         location: formData.location.trim(),
         description: formData.description.trim(),
-      });
+      };
 
-      setSuccess('Device registered successfully!');
+      const response = await apiClient.post(
+        '/devices',
+        deviceData
+      );
+
+      setSuccess(
+        response.data?.message ||
+        'Device registered successfully!'
+      );
 
       setFormData({
         deviceId: '',
@@ -80,9 +102,135 @@ export function DeviceManagementPage() {
 
       await fetchDevices();
     } catch (err) {
+      console.error('Device registration error:', err);
+
       setError(
         err.response?.data?.message ||
-        'Unable to register device. Please try again.'
+        err.message ||
+        'Unable to register device.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Start editing a device
+  function handleEdit(device) {
+    setError('');
+    setSuccess('');
+
+    setEditingDeviceId(device.deviceId);
+
+    setEditForm({
+      name: device.name || '',
+      deviceType: device.deviceType || '',
+      location: device.location || '',
+      description: device.description || '',
+    });
+  }
+
+  // Handle edit form changes
+  function handleEditChange(event) {
+    const { name, value } = event.target;
+
+    setEditForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  }
+
+  // Cancel editing
+  function handleCancelEdit() {
+    setEditingDeviceId(null);
+
+    setEditForm({
+      name: '',
+      deviceType: '',
+      location: '',
+      description: '',
+    });
+
+    setError('');
+  }
+
+  // Save device changes
+  async function handleUpdate(event) {
+    event.preventDefault();
+
+    if (!editingDeviceId) return;
+
+    setError('');
+    setSuccess('');
+
+    try {
+      setSaving(true);
+
+      const response = await apiClient.put(
+        `/devices/${encodeURIComponent(editingDeviceId)}`,
+        {
+          name: editForm.name.trim(),
+          deviceType: editForm.deviceType.trim(),
+          location: editForm.location.trim(),
+          description: editForm.description.trim(),
+        }
+      );
+
+      setSuccess(
+        response.data?.message ||
+        'Device updated successfully!'
+      );
+
+      setEditingDeviceId(null);
+
+      await fetchDevices();
+    } catch (err) {
+      console.error('Update device error:', err);
+
+      setError(
+        err.response?.data?.message ||
+        err.message ||
+        'Unable to update device.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Delete a device
+  async function handleDelete(device) {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete device "${device.deviceId}"?`
+    );
+
+    if (!confirmed) return;
+
+    setError('');
+    setSuccess('');
+
+    try {
+      setSaving(true);
+
+      const response = await apiClient.delete(
+        `/devices/${encodeURIComponent(device.deviceId)}`
+      );
+
+      setSuccess(
+        response.data?.message ||
+        'Device deleted successfully!'
+      );
+
+      if (editingDeviceId === device.deviceId) {
+        setEditingDeviceId(null);
+      }
+
+      await fetchDevices();
+    } catch (err) {
+      console.error('Delete device error:', err);
+
+      setError(
+        err.response?.data?.message ||
+        err.message ||
+        'Unable to delete device.'
       );
     } finally {
       setSaving(false);
@@ -121,10 +269,8 @@ export function DeviceManagementPage() {
         </h2>
 
         <form onSubmit={handleSubmit}>
-
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
 
-            {/* Device ID */}
             <div>
               <label className={labelClass}>
                 Device ID *
@@ -141,7 +287,6 @@ export function DeviceManagementPage() {
               />
             </div>
 
-            {/* Device Name */}
             <div>
               <label className={labelClass}>
                 Device Name *
@@ -158,7 +303,6 @@ export function DeviceManagementPage() {
               />
             </div>
 
-            {/* Device Type */}
             <div>
               <label className={labelClass}>
                 Device Type *
@@ -181,7 +325,6 @@ export function DeviceManagementPage() {
               </select>
             </div>
 
-            {/* Location */}
             <div>
               <label className={labelClass}>
                 Factory Location
@@ -197,7 +340,6 @@ export function DeviceManagementPage() {
               />
             </div>
 
-            {/* Description */}
             <div className="md:col-span-2">
               <label className={labelClass}>
                 Description
@@ -215,32 +357,145 @@ export function DeviceManagementPage() {
 
           </div>
 
-          {/* Messages */}
-          {error && (
-            <div className="mt-5 rounded-lg bg-red-950 p-3 text-red-300">
-              {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="mt-5 rounded-lg bg-green-950 p-3 text-green-300">
-              {success}
-            </div>
-          )}
-
-          {/* Register Button */}
           <button
             type="submit"
             disabled={saving}
-            className="mt-6 rounded-lg bg-cyan-600 px-6 py-3 font-semibold text-white transition hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-6 rounded-lg bg-cyan-600 px-6 py-3 font-semibold text-white transition hover:bg-cyan-500 disabled:opacity-50"
           >
-            {saving ? 'Registering Device...' : 'Register Device'}
+            {saving ? 'Processing...' : 'Register Device'}
           </button>
-
         </form>
       </div>
 
-      {/* Device List */}
+      {/* Edit Device Form */}
+      {editingDeviceId && (
+        <div className="mb-10 rounded-xl border border-blue-800 bg-slate-900 p-6">
+
+          <div className="mb-6 flex items-center justify-between">
+            <h2 className="text-xl font-semibold text-blue-400">
+              Edit Device: {editingDeviceId}
+            </h2>
+
+            <button
+              type="button"
+              onClick={handleCancelEdit}
+              className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
+              title="Cancel editing"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <form onSubmit={handleUpdate}>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+
+              <div>
+                <label className={labelClass}>
+                  Device Name *
+                </label>
+
+                <input
+                  type="text"
+                  name="name"
+                  value={editForm.name}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>
+                  Device Type *
+                </label>
+
+                <select
+                  name="deviceType"
+                  value={editForm.deviceType}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                  required
+                >
+                  <option value="">Select Device Type</option>
+                  <option value="Turbine">Turbine</option>
+                  <option value="Pump">Pump</option>
+                  <option value="Boiler">Boiler</option>
+                  <option value="Conveyor">Conveyor</option>
+                  <option value="Sensor">Sensor</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className={labelClass}>
+                  Factory Location
+                </label>
+
+                <input
+                  type="text"
+                  name="location"
+                  value={editForm.location}
+                  onChange={handleEditChange}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className={labelClass}>
+                  Description
+                </label>
+
+                <textarea
+                  name="description"
+                  value={editForm.description}
+                  onChange={handleEditChange}
+                  rows="3"
+                  className={inputClass}
+                />
+              </div>
+
+            </div>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                disabled={saving}
+                className="flex items-center gap-2 rounded-lg border border-slate-700 px-6 py-3 font-semibold text-slate-300 hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+                Cancel
+              </button>
+
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Messages */}
+      {error && (
+        <div className="mb-6 rounded-lg border border-red-800 bg-red-950 p-3 text-red-300">
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="mb-6 rounded-lg border border-green-800 bg-green-950 p-3 text-green-300">
+          {success}
+        </div>
+      )}
+
+      {/* Registered Devices */}
       <div className="rounded-xl border border-slate-800 bg-slate-900 p-6">
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -250,10 +505,12 @@ export function DeviceManagementPage() {
           </h2>
 
           <button
+            type="button"
             onClick={fetchDevices}
             disabled={loading}
-            className="rounded-lg border border-cyan-600 px-5 py-2 text-cyan-400 transition hover:bg-cyan-950 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg border border-cyan-600 px-5 py-2 text-cyan-400 hover:bg-cyan-950 disabled:opacity-50"
           >
+            <RefreshCw className="h-4 w-4" />
             {loading ? 'Refreshing...' : 'Refresh Devices'}
           </button>
 
@@ -265,7 +522,7 @@ export function DeviceManagementPage() {
           </p>
         )}
 
-        {!loading && !error && devices.length === 0 && (
+        {!loading && devices.length === 0 && (
           <p className="rounded-lg bg-slate-800 p-5 text-slate-400">
             No devices registered yet. Add your first device above.
           </p>
@@ -274,7 +531,7 @@ export function DeviceManagementPage() {
         {!loading && devices.length > 0 && (
           <div className="overflow-x-auto">
 
-            <table className="w-full min-w-[700px] text-left">
+            <table className="w-full min-w-[900px] text-left">
 
               <thead className="border-b border-slate-700 text-sm text-slate-400">
                 <tr>
@@ -283,6 +540,7 @@ export function DeviceManagementPage() {
                   <th className="px-4 py-4">Type</th>
                   <th className="px-4 py-4">Location</th>
                   <th className="px-4 py-4">Status</th>
+                  <th className="px-4 py-4">Actions</th>
                 </tr>
               </thead>
 
@@ -309,15 +567,43 @@ export function DeviceManagementPage() {
                     </td>
 
                     <td className="px-4 py-4">
-                      <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        device.status === 'online'
-                          ? 'bg-green-950 text-green-400'
-                          : device.status === 'maintenance'
-                          ? 'bg-yellow-950 text-yellow-400'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}>
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          device.status === 'online'
+                            ? 'bg-green-950 text-green-400'
+                            : device.status === 'maintenance'
+                            ? 'bg-yellow-950 text-yellow-400'
+                            : 'bg-slate-800 text-slate-400'
+                        }`}
+                      >
                         {device.status || 'offline'}
                       </span>
+                    </td>
+
+                    <td className="px-4 py-4">
+                      <div className="flex items-center gap-2">
+
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(device)}
+                          disabled={saving}
+                          title="Edit device"
+                          className="rounded-lg border border-blue-700 p-2 text-blue-400 hover:bg-blue-950 disabled:opacity-50"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(device)}
+                          disabled={saving}
+                          title="Delete device"
+                          className="rounded-lg border border-red-700 p-2 text-red-400 hover:bg-red-950 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -331,3 +617,5 @@ export function DeviceManagementPage() {
     </div>
   );
 }
+
+export default DeviceManagementPage;

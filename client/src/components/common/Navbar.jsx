@@ -10,6 +10,8 @@ import {
   WifiOff,
   LogOut,
   UserRound,
+  Cpu,
+  ChartLine,
 } from 'lucide-react';
 
 import { useSocket } from '../../context/SocketContext.jsx';
@@ -39,6 +41,8 @@ export function Navbar() {
   const navLinks = [
     { to: '/', label: 'Live Dashboard', icon: Activity },
     { to: '/builder', label: 'Workflow Builder', icon: GitMerge },
+    { to: '/devices', label: 'Devices', icon: Cpu },
+    { to: '/device-details', label: 'Device Details', icon: ChartLine },
     { to: '/history', label: 'Alert History', icon: Bell },
   ];
 

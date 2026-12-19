@@ -17,6 +17,7 @@ import { WorkflowBuilderPage } from './pages/WorkflowBuilderPage.jsx';
 import { HistoryPage } from './pages/HistoryPage.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
 import { DeviceManagementPage } from './pages/DeviceManagementPage.jsx';
+import { DeviceDetailsPage } from './pages/DeviceDetailsPage.jsx';
 
 import { LoginPage } from './pages/LoginPage.jsx';
 import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx';
@@ -125,6 +126,16 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <DeviceManagementPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Device Details & Telemetry History */}
+      <Route
+        path="/device-details"
+        element={
+          <ProtectedRoute>
+            <DeviceDetailsPage />
           </ProtectedRoute>
         }
       />
