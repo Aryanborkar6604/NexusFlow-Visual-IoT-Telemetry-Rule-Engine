@@ -3,7 +3,7 @@ import http from 'http';
 import cors from 'cors';
 import compression from 'compression';
 import { ENV } from './config/env.js';
-import { connectDB } from './config/db.js';
+import { connectDB, disconnectDB } from './config/db.js';
 import { SocketServer } from './sockets/socketServer.js';
 import { pipelineManager } from './compiler/pipelineManager.js';
 import { alertEngine } from './alerts/alertEngine.js';
@@ -75,21 +75,60 @@ process.on('SIGTERM', () => handleGracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => handleGracefulShutdown('SIGINT'));
 
 // Startup sequence
+async function listenWithPortError() {
+  try {
+    await new Promise((resolve, reject) => {
+      const handleError = (error) => {
+        server.off('listening', handleListening);
+        reject(error);
+      };
+      const handleListening = () => {
+        server.off('error', handleError);
+        resolve();
+      };
+
+      server.once('error', handleError);
+      server.once('listening', handleListening);
+      server.listen(ENV.PORT);
+    });
+  } catch (error) {
+    if (error.code === 'EADDRINUSE') {
+      throw new Error(
+        `Port ${ENV.PORT} is already in use. NexusFlow may already be running there. ` +
+        `Check http://localhost:${ENV.PORT}/api/health, or choose another port with ` +
+        `$env:PORT=${Number(ENV.PORT) + 1}; npm run dev.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
 async function startServer() {
   await connectDB();
 
-  server.listen(ENV.PORT, () => {
-    console.log(`\n=================================================`);
-    console.log(`🚀 NexusFlow Server running on port ${ENV.PORT}`);
-    console.log(`📡 Ingestion endpoint: http://localhost:${ENV.PORT}/api/telemetry`);
-    console.log(`⚡ Socket.IO real-time layer active (Volatile Telemetry Stream)`);
-    console.log(`🏭 Server Active Load Capacity: 3-4 Concurrent Running Machines (1Hz Live Stream)`);
-    console.log(`💾 High-performance MongoDB micro-batch queue enabled`);
-    console.log(`=================================================\n`);
+  await listenWithPortError();
+  console.log(`\n=================================================`);
+  console.log(`🚀 NexusFlow Server running on port ${ENV.PORT}`);
+  console.log(`📡 Ingestion endpoint: http://localhost:${ENV.PORT}/api/telemetry`);
+  console.log(`⚡ Socket.IO real-time layer active (Volatile Telemetry Stream)`);
+  console.log(`🏭 Server Active Load Capacity: 3-4 Concurrent Running Machines (1Hz Live Stream)`);
+  console.log(`💾 High-performance MongoDB micro-batch queue enabled`);
+  console.log(`=================================================\n`);
 
-    // Start background telemetry simulator (1000ms real-time tick for running machines)
-    simulator.start(1000);
-  });
+  // Start background telemetry simulator (1000ms real-time tick for running machines)
+  simulator.start(1000);
 }
 
-startServer();
+startServer().catch(async (error) => {
+  console.error(`[Server] Startup failed: ${error.message}`);
+  if (error.cause) {
+    console.error(`[Server] ${error.cause.code}: ${error.cause.message}`);
+  }
+  try {
+    await disconnectDB();
+  } catch (disconnectError) {
+    console.error(`[Server] Failed to close the MongoDB connection: ${disconnectError.message}`);
+  }
+  process.exitCode = 1;
+});

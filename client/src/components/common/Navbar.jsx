@@ -5,8 +5,6 @@ import {
   GitMerge,
   Bell,
   Flame,
-  Wifi,
-  WifiOff,
   LogOut,
   PanelLeftOpen,
   PanelLeftClose,
@@ -34,6 +32,7 @@ export function Navbar() {
     soundEnabled,
     toggleSound,
     isAlertRinging,
+    alerts,
   } = useMachines();
   const [spiking, setSpiking] = useState(false);
 
@@ -65,57 +64,64 @@ export function Navbar() {
     navigate('/login');
   };
 
+  const initials = (user?.name || user?.email || 'OP')
+    .split(/[\s.@]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('');
+
   const navLinks = [
-    { to: '/', label: 'Live Dashboard', icon: Activity },
-    { to: '/builder', label: 'Workflow Builder', icon: GitMerge },
-    { to: '/history', label: 'Alert History', icon: Bell },
+    { to: '/', label: 'Dashboard', icon: Activity },
+    { to: '/builder', label: 'Builder', icon: GitMerge },
+    { to: '/history', label: 'Alerts', icon: Bell, badge: alerts.length > 0 ? alerts.length : null },
   ];
 
   return (
-    <header className="h-[61px] border-b border-slate-800 bg-slate-900/95 backdrop-blur sticky top-0 z-50 px-4 sm:px-6 flex items-center">
-      <div className="max-w-7xl w-full mx-auto flex items-center justify-between gap-2">
-        {/* Left: Slide Menu Trigger + Brand */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
+    <header className="h-[60px] border-b border-white/[0.065] bg-[#070a10]/80 backdrop-blur-xl sticky top-0 z-50 px-4 sm:px-6 flex items-center">
+      <div className="max-w-[1400px] w-full mx-auto flex items-center justify-between gap-3">
+        {/* Left: Drawer Trigger + Brand */}
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={toggleMenu}
             aria-expanded={isMenuOpen}
             aria-label="Toggle machines slide menu"
-            title={isMenuOpen ? 'Close Machines Control Menu' : 'Slide open Machines Control Menu'}
-            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+            title={isMenuOpen ? 'Close Machines Control Menu' : 'Open Machines Control Menu'}
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer active:scale-95 ${
               isMenuOpen
-                ? 'bg-blue-600/20 text-blue-300 border-blue-500/60 shadow-sm shadow-blue-950/50'
-                : 'bg-slate-800/80 hover:bg-slate-800 text-slate-200 hover:text-white border-slate-700/80'
+                ? 'bg-blue-500/15 text-blue-300 border-blue-500/40'
+                : 'bg-white/[0.03] hover:bg-white/[0.07] text-slate-300 hover:text-white border-white/[0.08]'
             }`}
           >
             {isMenuOpen ? (
               <PanelLeftClose className="w-4 h-4 text-blue-400" />
             ) : (
-              <PanelLeftOpen className="w-4 h-4 text-blue-400" />
+              <PanelLeftOpen className="w-4 h-4 text-slate-400" />
             )}
-            <span className="hidden sm:inline">Machines</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-950/90 text-emerald-400 border border-emerald-800/70">
+            <span className="hidden sm:inline">Fleet</span>
+            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 tabular-nums">
               {runningDevices.length}/{devices.length}
             </span>
           </button>
 
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <Activity className="w-5 h-5 text-white" />
+          <Link to="/" className="flex items-center gap-2.5 group">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-[0_0_20px_-4px_rgba(59,130,246,0.55)] ring-1 ring-white/20 transition-transform group-hover:scale-105">
+              <Activity className="w-4 h-4 text-white" />
             </div>
-            <div>
-              <span className="font-bold text-lg text-white tracking-tight">
+            <div className="flex items-baseline gap-2">
+              <span className="font-bold text-[15px] text-white tracking-tight">
                 Nexus<span className="text-blue-400">Flow</span>
               </span>
-              <span className="hidden lg:inline-block ml-2 text-xs font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                IoT Automation
+              <span className="hidden xl:inline-block text-[10px] font-mono font-medium uppercase tracking-wider text-slate-500">
+                Telemetry
               </span>
             </div>
           </Link>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex items-center gap-1 sm:gap-2">
+        {/* Center: Segmented Navigation Track */}
+        <nav className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06]">
           {navLinks.map((link) => {
             const Icon = link.icon;
             const isActive = location.pathname === link.to;
@@ -123,103 +129,115 @@ export function Navbar() {
               <Link
                 key={link.to}
                 to={link.to}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                className={`relative flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   isActive
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    ? 'bg-white/[0.1] text-white shadow-sm ring-1 ring-white/[0.08]'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-400' : ''}`} />
                 <span className="hidden md:inline">{link.label}</span>
+                {link.badge !== null && (
+                  <span
+                    className={`hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-md text-[10px] font-mono font-semibold tabular-nums ${
+                      isActive
+                        ? 'bg-red-500/20 text-red-300 border border-red-500/30'
+                        : 'bg-white/[0.06] text-slate-300'
+                    }`}
+                  >
+                    {link.badge > 99 ? '99+' : link.badge}
+                  </span>
+                )}
               </Link>
             );
           })}
         </nav>
 
-        {/* Right Actions & Status */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          {/* Alert Beep Sound Toggle */}
+        {/* Right: Single Source of Controls & Status */}
+        <div className="flex items-center gap-2">
+          {/* Connection Status Dot */}
+          <div
+            title={isConnected ? 'Socket.IO real-time stream connected' : 'Reconnecting to telemetry stream'}
+            className={`flex items-center gap-1.5 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full border ${
+              isConnected
+                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                : 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isConnected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]' : 'bg-amber-400 animate-pulse'
+              }`}
+            />
+            <span className="hidden sm:inline">{isConnected ? 'LIVE' : 'SYNC'}</span>
+          </div>
+
+          {/* Sound Toggle */}
           <button
             type="button"
             onClick={toggleSound}
             title={soundEnabled ? 'Alert beep ON — click to mute' : 'Alert beep muted — click to enable'}
             aria-label={soundEnabled ? 'Mute alert beep sound' : 'Enable alert beep sound'}
-            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border font-medium transition-all cursor-pointer active:scale-95 ${
+            className={`flex items-center justify-center w-8 h-8 rounded-lg border transition-all cursor-pointer active:scale-95 ${
               soundEnabled
                 ? isAlertRinging
-                  ? 'bg-red-950/90 text-red-200 border-red-500/80 animate-pulse shadow-sm shadow-red-900/50'
-                  : 'bg-slate-800/80 hover:bg-slate-800 text-blue-300 border-blue-800/60'
-                : 'bg-slate-900 text-slate-400 hover:text-white border-slate-700/80'
+                  ? 'bg-red-500/20 text-red-300 border-red-500/50 animate-pulse'
+                  : 'bg-white/[0.03] hover:bg-white/[0.07] text-blue-300 border-white/[0.08]'
+                : 'bg-transparent hover:bg-white/[0.05] text-slate-500 hover:text-slate-300 border-white/[0.06]'
             }`}
           >
-            {soundEnabled ? (
-              <Volume2 className={`w-3.5 h-3.5 ${isAlertRinging ? 'text-red-400' : 'text-blue-400'}`} />
-            ) : (
-              <VolumeX className="w-3.5 h-3.5 text-slate-500" />
-            )}
-            <span className="hidden lg:inline">{soundEnabled ? 'Sound' : 'Muted'}</span>
+            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
 
-          {/* Quick Demo Spike Trigger */}
+          {/* Canonical Simulate Spike Action */}
           <button
+            type="button"
             onClick={handleTriggerSpike}
             disabled={spiking}
             title={`Inject simulated 91.5°C overheat spike on ${selectedDeviceId || 'TURBINE_001'}`}
-            className="flex items-center gap-1.5 text-xs bg-red-950/60 hover:bg-red-900/80 text-red-300 border border-red-800/60 px-2.5 py-1.5 rounded-lg font-medium transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-1.5 text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/25 hover:border-amber-500/40 px-3 py-1.5 rounded-lg font-semibold transition-all active:scale-95 cursor-pointer disabled:opacity-50"
           >
-            <Flame className="w-3.5 h-3.5 text-red-400 animate-pulse" />
-            <span className="hidden sm:inline">{spiking ? 'Sending...' : 'Simulate Spike'}</span>
+            <Flame className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden sm:inline">{spiking ? 'Injecting…' : 'Simulate Spike'}</span>
           </button>
 
-          {/* Socket.IO Connection Pill */}
-          <div
-            className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border ${
-              isConnected
-                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'
-                : 'bg-amber-950/60 text-amber-300 border-amber-800/60 animate-pulse'
-            }`}
-          >
-            {isConnected ? (
+          {/* User Profile / Sign In */}
+          <div className="pl-2 ml-0.5 border-l border-white/[0.08] flex items-center gap-2">
+            {isAuthenticated && user ? (
               <>
-                <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden sm:inline font-mono">LIVE</span>
+                <div className="hidden lg:flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-slate-700 to-slate-800 border border-white/10 flex items-center justify-center text-[10px] font-bold text-slate-200">
+                    {initials}
+                  </div>
+                  <div className="text-left leading-tight">
+                    <div className="text-[11px] font-semibold text-slate-200 truncate max-w-[110px]">
+                      {user.name || user.email?.split('@')[0]}
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono capitalize">
+                      {user.role || 'manager'}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Sign out of NexusFlow"
+                  aria-label="Sign out"
+                  className="flex items-center justify-center w-8 h-8 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
               </>
             ) : (
-              <>
-                <WifiOff className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden sm:inline font-mono">RECONNECTING</span>
-              </>
+              <Link
+                to="/login"
+                className="text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded-lg transition-colors shadow-sm"
+              >
+                Sign In
+              </Link>
             )}
           </div>
-
-          {/* User Profile / Logout */}
-          {isAuthenticated && user ? (
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-800">
-              <div className="hidden lg:block text-right">
-                <div className="text-xs font-bold text-white leading-tight truncate max-w-[120px]">
-                  {user.name || user.email?.split('@')[0]}
-                </div>
-                <div className="text-[10px] text-blue-400 font-mono capitalize">
-                  {user.role || 'manager'}
-                </div>
-              </div>
-
-              <button
-                onClick={handleLogout}
-                title="Sign out of NexusFlow"
-                className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
-            <Link
-              to="/login"
-              className="text-xs font-semibold text-blue-400 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md border border-slate-700 transition-colors"
-            >
-              Sign In
-            </Link>
-          )}
         </div>
       </div>
     </header>

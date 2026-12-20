@@ -1,9 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTelemetry } from '../hooks/useTelemetry.js';
 import { useSocket } from '../context/SocketContext.jsx';
 import { useMachines } from '../context/MachineContext.jsx';
-import { alertService } from '../services/alertService.js';
-import { unlockAlertAudio } from '../utils/alertSound.js';
 import { DeviceList } from '../components/dashboard/DeviceList.jsx';
 import { LiveChart } from '../components/dashboard/LiveChart.jsx';
 import { AlertFeed } from '../components/dashboard/AlertFeed.jsx';
@@ -11,18 +9,16 @@ import { RunningMachinesPanel } from '../components/dashboard/RunningMachinesPan
 import {
   ShieldCheck,
   Server,
-  Flame,
   Gauge,
   Thermometer,
   PlaySquare,
   Square,
-  Building2,
-  SlidersHorizontal,
+  AlertTriangle,
+  CheckCircle2,
 } from 'lucide-react';
 
 export function DashboardPage() {
-  const { selectedDeviceId, setSelectedDeviceId, toggleMenu, isMenuOpen, notifyToast, alerts } = useMachines();
-  const [isSpiking, setIsSpiking] = useState(false);
+  const { selectedDeviceId, setSelectedDeviceId, alerts } = useMachines();
 
   const {
     dataPoints,
@@ -46,235 +42,228 @@ export function DashboardPage() {
     await togglePower(deviceId);
   };
 
-  const handleDemoSpike = async () => {
-    setIsSpiking(true);
-    await unlockAlertAudio();
-    try {
-      await alertService.triggerTestSpike(selectedDeviceId, 94.2);
-      notifyToast({
-        title: `Thermal Spike Injected (${selectedDeviceId})`,
-        message: 'Simulated 94.2°C reading triggered threshold sentinel.',
-        type: 'warning',
-      });
-    } catch (err) {
-      console.warn('Spike trigger error:', err);
-    } finally {
-      setTimeout(() => setIsSpiking(false), 1200);
-    }
-  };
-
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      {/* Executive Command Center Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-blue-950/40 border border-slate-800 shadow-xl">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-            <Building2 className="w-6 h-6" />
+    <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+      {/* Clean Executive Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Industrial Plant 01
+            </h1>
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/20">
+              FACTORY_01
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium border ${
+                isConnected
+                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                  : 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                }`}
+              />
+              {isConnected ? '1Hz Stream Synced' : 'Reconnecting'}
+            </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg font-black text-white tracking-tight">
-                NexusFlow Industrial Plant 01
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-950/80 text-blue-400 border border-blue-800/80">
-                FACTORY_01
-              </span>
-              <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-800/80">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {isConnected ? 'CYBER-PHYSICAL SYNC ACTIVE' : 'RECONNECTING'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Zero-Eval RxJS Stream Engine • High-Performance Micro-Batch Ingestion • 1Hz Volatile Telemetry
-            </p>
-          </div>
+          <p className="text-xs text-slate-400 mt-1">
+            Real-time RxJS telemetry pipeline, fleet actuators, and automated overheat sentinel.
+          </p>
         </div>
 
-        {/* Global Quick Action Toolbar */}
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* Single Home for Fleet Bulk Power Controls */}
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={toggleMenu}
-            title="Slide open quick machines ON/OFF menu bar"
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
-              isMenuOpen
-                ? 'bg-blue-600 text-white border-blue-400 shadow-lg shadow-blue-950/50'
-                : 'bg-blue-950/60 hover:bg-blue-600 text-blue-300 hover:text-white border-blue-700/70'
-            }`}
-          >
-            <SlidersHorizontal className="w-4 h-4" />
-            <span>Machines Slide Menu</span>
-          </button>
-
-          <button
             onClick={() => bulkTogglePower && bulkTogglePower('start_all')}
+            disabled={fleetStats.activeCount === devices.length}
             title="Start all factory equipment simultaneously"
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/50 border border-emerald-400/50 transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-emerald-200 border border-emerald-500/30 transition-all active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <PlaySquare className="w-4 h-4" />
-            <span>Start All Fleet</span>
+            <PlaySquare className="w-3.5 h-3.5" />
+            <span>Start All</span>
           </button>
 
           <button
+            type="button"
             onClick={() => bulkTogglePower && bulkTogglePower('stop_all')}
-            title="Emergency Power Down all equipment to standby"
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-red-950/80 text-slate-300 hover:text-red-300 border border-slate-700 hover:border-red-800/80 transition-all active:scale-95 cursor-pointer"
+            disabled={fleetStats.activeCount === 0}
+            title="Emergency standby — power down all running equipment"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white/[0.03] hover:bg-red-500/15 text-slate-300 hover:text-red-300 border border-white/[0.08] hover:border-red-500/30 transition-all active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <Square className="w-4 h-4 text-red-400" />
-            <span>Emergency Standby</span>
-          </button>
-
-          <button
-            onClick={handleDemoSpike}
-            disabled={isSpiking}
-            title="Simulate sudden overheat spike to test sentinel alerts"
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-950/70 hover:bg-amber-900/90 text-amber-300 border border-amber-800/80 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-          >
-            <Flame className="w-4 h-4 text-amber-400 animate-pulse" />
-            <span>{isSpiking ? 'Spiking...' : 'Simulate Spike'}</span>
+            <Square className="w-3.5 h-3.5 text-red-400" />
+            <span>Standby All</span>
           </button>
         </div>
       </div>
 
-      {/* Top Banner & KPI Summary Cards */}
+      {/* Crisp 4-Column KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
-        {/* KPI 1: Fleet Capacity & Running Count */}
-        <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 hover:border-slate-700/90 transition-colors p-4 rounded-2xl shadow-lg flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-slate-400 font-medium">Fleet Online Capacity</span>
-            <div className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
+        {/* KPI 1: Fleet Capacity */}
+        <div className="nf-panel-interactive rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              Fleet Capacity
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center justify-center">
               <Server className="w-4 h-4" />
             </div>
           </div>
           <div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black font-mono text-white tracking-tight">
-                {fleetStats.activeCount} <span className="text-sm text-slate-500 font-normal">/ {devices.length} Units</span>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-2xl font-bold font-mono text-white tracking-tight">
+                {fleetStats.activeCount}
+                <span className="text-sm font-medium text-slate-500"> / {devices.length}</span>
               </span>
-              <span className="text-xs font-bold font-mono text-blue-400">
-                {capacity.loadPercent}% Load
+              <span className="text-xs font-semibold font-mono text-blue-400">
+                {capacity.loadPercent}% load
               </span>
             </div>
-            <div className="mt-2 h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+            <div className="mt-2.5 h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
                   capacity.loadPercent > 100
-                    ? 'bg-amber-500'
-                    : 'bg-blue-500'
+                    ? 'bg-gradient-to-r from-amber-500 to-rose-500'
+                    : 'bg-gradient-to-r from-blue-500 to-cyan-400'
                 }`}
                 style={{ width: `${Math.min(100, capacity.loadPercent)}%` }}
               />
             </div>
-            <p className="text-[11px] text-slate-400 mt-2 flex items-center justify-between">
-              <span>Nominal: {capacity.maxCapacity} Units</span>
-              <span className="text-emerald-400 font-semibold uppercase text-[10px]">
+            <div className="text-[11px] text-slate-500 mt-2 flex items-center justify-between">
+              <span>Nominal: {capacity.maxCapacity} units</span>
+              <span className="text-emerald-400 font-medium capitalize text-[10px]">
                 {capacity.status.replace('_', ' ')}
               </span>
-            </p>
+            </div>
           </div>
         </div>
 
-        {/* KPI 2: Fleet Mean Temperature */}
-        <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 p-4 rounded-2xl shadow-lg flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-slate-400 font-medium">Fleet Mean Temperature</span>
-            <div className={`p-2 rounded-xl border ${
-              fleetStats.hasOverheat
-                ? 'bg-red-500/10 text-red-400 border-red-500/20 animate-pulse'
-                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-            }`}>
+        {/* KPI 2: Mean Temperature */}
+        <div
+          className={`nf-panel-interactive rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden ${
+            fleetStats.hasOverheat ? 'border-red-500/35' : ''
+          }`}
+        >
+          {fleetStats.hasOverheat && (
+            <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-red-500 to-transparent" />
+          )}
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              Mean Temperature
+            </span>
+            <div
+              className={`w-8 h-8 rounded-lg border flex items-center justify-center ${
+                fleetStats.hasOverheat
+                  ? 'bg-red-500/10 text-red-400 border-red-500/25'
+                  : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+              }`}
+            >
               <Thermometer className="w-4 h-4" />
             </div>
           </div>
           <div>
-            <div className="flex items-baseline gap-2">
-              <span className={`text-2xl font-black font-mono tracking-tight ${
-                fleetStats.hasOverheat ? 'text-red-400' : 'text-white'
-              }`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span
+                className={`text-2xl font-bold font-mono tracking-tight ${
+                  fleetStats.hasOverheat ? 'text-red-400' : 'text-white'
+                }`}
+              >
                 {fleetStats.activeCount > 0 ? `${fleetStats.avgTemp}°C` : '--'}
               </span>
-              <span className="text-xs font-mono text-slate-400">
-                Across {fleetStats.activeCount} running
+              <span className="text-[11px] font-mono text-slate-500">
+                {fleetStats.activeCount} active
               </span>
             </div>
-            <p className={`text-[11px] mt-2 flex items-center gap-1 font-medium ${
-              fleetStats.hasOverheat ? 'text-red-300 font-semibold' : 'text-emerald-400'
-            }`}>
-              {fleetStats.hasOverheat
-                ? '⚠️ Unit exceeding 80°C threshold'
-                : 'All running equipment within thermal specs'}
+            <p
+              className={`text-[11px] mt-3 flex items-center gap-1.5 font-medium ${
+                fleetStats.hasOverheat ? 'text-red-300' : 'text-emerald-400/90'
+              }`}
+            >
+              {fleetStats.hasOverheat ? (
+                <>
+                  <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                  <span>Unit above 80°C threshold</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>All active units nominal</span>
+                </>
+              )}
             </p>
           </div>
         </div>
 
-        {/* KPI 3: Fleet Mean Pneumatics & Humidity */}
-        <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 p-4 rounded-2xl shadow-lg flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-slate-400 font-medium">Fleet Pneumatics &amp; Humidity</span>
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+        {/* KPI 3: Pneumatics & Humidity */}
+        <div className="nf-panel-interactive rounded-2xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              Pressure &amp; Humidity
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center">
               <Gauge className="w-4 h-4" />
             </div>
           </div>
           <div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black font-mono text-white tracking-tight">
-                {fleetStats.activeCount > 0 ? `${fleetStats.avgPressure} PSI` : '--'}
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-2xl font-bold font-mono text-white tracking-tight">
+                {fleetStats.activeCount > 0 ? `${fleetStats.avgPressure}` : '--'}
+                <span className="text-xs font-medium text-slate-500 ml-1">PSI</span>
               </span>
-              <span className="text-xs font-mono text-emerald-400 font-bold">
-                {fleetStats.activeCount > 0 ? `${fleetStats.avgHumidity}% Hum` : '--'}
+              <span className="text-xs font-mono font-semibold text-emerald-400">
+                {fleetStats.activeCount > 0 ? `${fleetStats.avgHumidity}% RH` : '--'}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-2 flex items-center justify-between">
-              <span>Atmospheric Equilibrium</span>
-              <span className="text-amber-400 font-mono text-[10px]">1Hz Sampling</span>
-            </p>
+            <div className="text-[11px] text-slate-500 mt-3 flex items-center justify-between">
+              <span>Fleet equilibrium</span>
+              <span className="text-amber-400/90 font-mono text-[10px]">1Hz sampling</span>
+            </div>
           </div>
         </div>
 
-        {/* KPI 4: Security Sentinel & Live Alarms */}
-        <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 p-4 rounded-2xl shadow-lg flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-slate-400 font-medium">Sentinel Alarms &amp; Security</span>
-            <div className={`p-2 rounded-xl border ${
-              alerts.length > 0
-                ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                : 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-            }`}>
+        {/* KPI 4: Sentinel Alarms */}
+        <div className="nf-panel-interactive rounded-2xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              Sentinel Alarms
+            </span>
+            <div
+              className={`w-8 h-8 rounded-lg border flex items-center justify-center ${
+                alerts.length > 0
+                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/25'
+                  : 'bg-violet-500/10 text-violet-400 border-violet-500/20'
+              }`}
+            >
               <ShieldCheck className="w-4 h-4" />
             </div>
           </div>
           <div>
-            <div className="flex items-baseline gap-2">
-              <span className={`text-2xl font-black font-mono tracking-tight ${
-                alerts.length > 0 ? 'text-red-400' : 'text-purple-300'
-              }`}>
-                {alerts.length} Alarms
+            <div className="flex items-baseline justify-between gap-2">
+              <span
+                className={`text-2xl font-bold font-mono tracking-tight ${
+                  alerts.length > 0 ? 'text-rose-400' : 'text-white'
+                }`}
+              >
+                {alerts.length}
               </span>
-              <span className="text-xs font-mono text-purple-400 font-bold">
+              <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-violet-500/10 text-violet-300 border border-violet-500/20">
                 Zero-Eval
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-2 flex items-center justify-between">
-              <span>AST Stream Sanitized</span>
-              <span className="text-purple-400 font-semibold text-[10px]">Deterministic</span>
-            </p>
+            <div className="text-[11px] text-slate-500 mt-3 flex items-center justify-between">
+              <span>AST sanitized rules</span>
+              <span className="text-violet-400/90 font-medium text-[10px]">Deterministic</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Prominent Panel: Live Real-Time Readings of Currently Running Machines */}
-      <RunningMachinesPanel
-        runningDevices={runningDevices}
-        standbyDevices={standbyDevices}
-        capacity={capacity}
-        activeDeviceId={selectedDeviceId}
-        onSelectDevice={(id) => setSelectedDeviceId(id)}
-        onTogglePower={handleTogglePower}
-      />
-
-      {/* Main Grid: Live Chart + Alert Stream + Full Equipment Control */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
+      {/* Primary Above-the-Fold Grid: Live Telemetry Chart + Alert Feed */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        <div className="lg:col-span-2">
           <LiveChart
             dataPoints={dataPoints}
             currentReading={currentReading}
@@ -284,16 +273,6 @@ export function DashboardPage() {
             onSelectDevice={(id) => setSelectedDeviceId(id)}
             isOnline={isSelectedOnline}
             threshold={80}
-          />
-          <DeviceList
-            devices={devices}
-            capacity={capacity}
-            capacityError={capacityError}
-            onClearError={clearCapacityError}
-            activeDeviceId={selectedDeviceId}
-            onSelectDevice={(id) => setSelectedDeviceId(id)}
-            onTogglePower={handleTogglePower}
-            onBulkToggle={bulkTogglePower}
           />
         </div>
 
@@ -306,6 +285,27 @@ export function DashboardPage() {
           />
         </div>
       </div>
+
+      {/* Active Running Equipment Tiles */}
+      <RunningMachinesPanel
+        runningDevices={runningDevices}
+        standbyDevices={standbyDevices}
+        capacity={capacity}
+        activeDeviceId={selectedDeviceId}
+        onSelectDevice={(id) => setSelectedDeviceId(id)}
+        onTogglePower={handleTogglePower}
+      />
+
+      {/* Full Searchable Equipment Directory */}
+      <DeviceList
+        devices={devices}
+        capacity={capacity}
+        capacityError={capacityError}
+        onClearError={clearCapacityError}
+        activeDeviceId={selectedDeviceId}
+        onSelectDevice={(id) => setSelectedDeviceId(id)}
+        onTogglePower={handleTogglePower}
+      />
     </div>
   );
 }

@@ -276,54 +276,57 @@ export function FlowCanvas({ initialWorkflowId = 'wf_turbine_01' }) {
   const selectedNode = nodes.find((n) => n.id === selectedNodeId);
 
   return (
-    <div className="flex flex-col h-[calc(100vh-61px)]">
+    <div className="flex flex-col h-[calc(100vh-60px)]">
       {/* Canvas Toolbar */}
-      <div className="border-b border-slate-800 bg-slate-900/90 px-6 py-2.5 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
+      <div className="border-b border-white/[0.065] bg-[#0b101b]/90 backdrop-blur-xl px-5 py-2.5 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
           <input
             type="text"
             value={workflowName}
             onChange={(e) => setWorkflowName(e.target.value)}
-            className="bg-transparent border border-transparent hover:border-slate-700 focus:border-blue-500 rounded px-2 py-1 text-sm font-bold text-white focus:outline-none"
+            aria-label="Workflow name"
+            className="bg-transparent border border-transparent hover:border-white/[0.1] focus:border-blue-500/60 focus:bg-white/[0.03] rounded-lg px-2.5 py-1 text-sm font-semibold text-white focus:outline-none transition-colors min-w-[180px] sm:min-w-[240px] truncate"
           />
           <span
-            className={`text-xs px-2.5 py-0.5 rounded-full font-mono font-medium flex items-center gap-1.5 ${
+            className={`text-[10px] px-2.5 py-1 rounded-full font-mono font-semibold flex items-center gap-1.5 border shrink-0 ${
               isRunning
-                ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800'
-                : 'bg-slate-800 text-slate-400 border border-slate-700'
+                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                : 'bg-white/[0.04] text-slate-400 border-white/[0.08]'
             }`}
           >
-            <span className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
-            {isRunning ? 'PIPELINE ACTIVE' : 'INACTIVE'}
+            <span className={`w-1.5 h-1.5 rounded-full ${isRunning ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-slate-500'}`} />
+            {isRunning ? 'ACTIVE' : 'DRAFT'}
           </span>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
+            type="button"
             onClick={handleSave}
-            className="flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-1.5 rounded-xl font-semibold border border-slate-700 transition-all shadow-sm active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 text-xs bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 hover:text-white px-3.5 py-1.5 rounded-lg font-semibold border border-white/[0.08] transition-all active:scale-95 cursor-pointer"
           >
-            <Save className="w-3.5 h-3.5" />
-            Save Workflow
+            <Save className="w-3.5 h-3.5 text-slate-400" />
+            Save
           </button>
 
           <button
+            type="button"
             onClick={handleToggle}
-            className={`flex items-center gap-1.5 text-xs px-4 py-1.5 rounded-xl font-bold transition-all shadow-sm active:scale-95 cursor-pointer ${
+            className={`flex items-center gap-1.5 text-xs px-4 py-1.5 rounded-lg font-semibold transition-all active:scale-95 cursor-pointer border ${
               isRunning
-                ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border-amber-500/35'
+                : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-500/40'
             }`}
           >
             {isRunning ? (
               <>
-                <Square className="w-3.5 h-3.5 fill-current" />
+                <Square className="w-3 h-3 fill-current" />
                 Stop Pipeline
               </>
             ) : (
               <>
-                <Play className="w-3.5 h-3.5 fill-current" />
+                <Play className="w-3 h-3 fill-current" />
                 Start Pipeline
               </>
             )}
@@ -333,14 +336,14 @@ export function FlowCanvas({ initialWorkflowId = 'wf_turbine_01' }) {
 
       {/* Status or Error Notification Bar */}
       {statusMessage && (
-        <div className="bg-emerald-950/80 border-b border-emerald-800/80 px-4 py-1.5 text-xs text-emerald-300 flex items-center gap-2">
+        <div className="bg-emerald-500/10 border-b border-emerald-500/20 px-5 py-1.5 text-xs text-emerald-300 flex items-center gap-2">
           <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span>{statusMessage}</span>
         </div>
       )}
       {errorMessage && (
-        <div className="bg-red-950/80 border-b border-red-800/80 px-4 py-1.5 text-xs text-red-300 flex items-center gap-2">
-          <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+        <div className="bg-rose-500/10 border-b border-rose-500/25 px-5 py-1.5 text-xs text-rose-300 flex items-center gap-2">
+          <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -351,7 +354,7 @@ export function FlowCanvas({ initialWorkflowId = 'wf_turbine_01' }) {
         <NodePalette />
 
         {/* Center: React Flow Canvas */}
-        <div className="flex-1 h-full relative" ref={reactFlowWrapper}>
+        <div className="flex-1 h-full relative bg-[#070a10]" ref={reactFlowWrapper}>
           <ReactFlow
             colorMode="dark"
             nodes={nodes}
@@ -366,24 +369,24 @@ export function FlowCanvas({ initialWorkflowId = 'wf_turbine_01' }) {
             onPaneClick={onPaneClick}
             fitView
           >
-            <Background color="#334155" gap={20} size={1} />
-            <Controls className="!bg-slate-900 !border !border-slate-800 !rounded-xl !overflow-hidden !shadow-xl" />
+            <Background color="rgba(148,163,184,0.16)" gap={22} size={1.2} />
+            <Controls className="!bg-[#0b101b]/95 !border !border-white/[0.08] !rounded-xl !overflow-hidden !shadow-2xl" />
             <MiniMap
               nodeStrokeColor="#475569"
               nodeColor="#1e293b"
-              maskColor="rgba(15, 23, 42, 0.7)"
-              className="!bg-slate-950 !border !border-slate-800 !rounded-lg"
+              maskColor="rgba(7, 10, 16, 0.72)"
+              className="!bg-[#0b101b]/95 !border !border-white/[0.08] !rounded-xl !overflow-hidden"
             />
           </ReactFlow>
 
           {/* Empty Canvas Placeholder Overlay */}
           {nodes.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-6 text-center max-w-sm backdrop-blur">
-                <Sparkles className="w-8 h-8 text-blue-400 mx-auto mb-2" />
+              <div className="nf-panel rounded-2xl p-6 text-center max-w-sm">
+                <Sparkles className="w-7 h-7 text-blue-400 mx-auto mb-2.5" />
                 <h3 className="text-sm font-semibold text-white">Empty Canvas</h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  Drag and drop a <strong>Sensor</strong> node from the left palette to begin constructing your real-time automation pipeline.
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Drag a <strong className="text-slate-200">Sensor</strong> node from the palette to start building your real-time rule pipeline.
                 </p>
               </div>
             </div>

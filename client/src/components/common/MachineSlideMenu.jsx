@@ -42,7 +42,6 @@ export function MachineSlideMenu() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Close drawer with Escape key when not pinned
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isMenuOpen && !isMenuPinned) {
@@ -84,38 +83,38 @@ export function MachineSlideMenu() {
 
   return (
     <>
-      {/* Floating Edge Slide Handle (visible when menu bar is closed) */}
+      {/* Subtle Edge Drawer Handle */}
       <button
         type="button"
         onClick={openMenu}
         aria-label="Open machines slide menu"
-        title="Slide open Machines ON/OFF menu bar"
-        className={`fixed left-0 top-1/2 -translate-y-1/2 z-40 flex items-center gap-1.5 pl-2 pr-2.5 py-3.5 rounded-r-2xl bg-slate-900/95 hover:bg-slate-800 border border-l-0 border-slate-700/80 hover:border-blue-500/60 shadow-2xl shadow-black/60 backdrop-blur-md text-slate-200 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:pl-3.5 cursor-pointer group ${
+        title="Open Machines ON/OFF drawer"
+        className={`fixed left-0 top-1/2 -translate-y-1/2 z-40 flex items-center pl-1.5 pr-2 py-3 rounded-r-xl bg-[#0c111d]/90 hover:bg-slate-800/95 border border-l-0 border-white/[0.08] hover:border-blue-500/40 shadow-2xl shadow-black/60 backdrop-blur-md text-slate-300 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:pl-2.5 cursor-pointer group ${
           isMenuOpen ? '-translate-x-full opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
         }`}
       >
         <div className="flex flex-col items-center gap-2">
           <div className="relative">
-            <SlidersHorizontal className="w-4 h-4 text-blue-400 group-hover:text-blue-300 transition-colors" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400 group-hover:text-blue-300 transition-colors" />
             {onlineCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400" />
             )}
           </div>
           <span
-            className="text-[10px] font-mono font-bold tracking-widest uppercase text-slate-300 group-hover:text-white"
+            className="text-[10px] font-mono font-semibold tracking-widest uppercase text-slate-400 group-hover:text-white"
             style={{ writingMode: 'vertical-rl', textOrientation: 'mixed' }}
           >
-            MACHINES ({onlineCount}/{devices.length})
+            FLEET {onlineCount}/{devices.length}
           </span>
-          <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all" />
+          <ChevronRight className="w-3 h-3 text-slate-500 group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all" />
         </div>
       </button>
 
-      {/* Smooth Faded Backdrop (shown when open & unpinned, or on smaller viewports) */}
+      {/* Backdrop */}
       <div
         onClick={closeMenu}
         aria-hidden="true"
-        className={`fixed inset-0 top-[61px] z-30 bg-slate-950/60 backdrop-blur-[2px] transition-opacity duration-300 ${
+        className={`fixed inset-0 top-[60px] z-30 bg-black/55 backdrop-blur-[2px] transition-opacity duration-300 ${
           isMenuOpen
             ? isMenuPinned
               ? 'lg:hidden opacity-100'
@@ -124,27 +123,27 @@ export function MachineSlideMenu() {
         }`}
       />
 
-      {/* Slideable Machines Menu Bar Drawer */}
+      {/* Slide Drawer */}
       <aside
         aria-label="Machines Control Slide Menu"
-        className={`fixed top-[61px] bottom-0 left-0 z-40 w-[332px] sm:w-[360px] bg-slate-900/95 backdrop-blur-xl border-r border-slate-800/90 shadow-2xl shadow-black/70 flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed top-[60px] bottom-0 left-0 z-40 w-[332px] sm:w-[352px] bg-[#0b101b]/95 backdrop-blur-2xl border-r border-white/[0.07] shadow-2xl shadow-black/80 flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           isMenuOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
         }`}
       >
-        {/* Drawer Header */}
-        <div className="px-4 py-3.5 border-b border-slate-800/90 bg-gradient-to-r from-slate-900 via-slate-900 to-blue-950/30 flex items-center justify-between gap-2 shrink-0">
+        {/* Header */}
+        <div className="px-4 py-3.5 border-b border-white/[0.06] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
               <Cpu className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-white tracking-tight truncate">
-                Machines Control Bar
+              <h2 className="text-sm font-semibold text-white tracking-tight truncate">
+                Fleet Control
               </h2>
               <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                <span className="text-emerald-400 font-bold tabular-nums">{onlineCount} ON</span>
-                <span className="text-slate-600">•</span>
-                <span className="text-slate-400 tabular-nums">{offlineCount} OFF</span>
+                <span className="text-emerald-400 font-semibold tabular-nums">{onlineCount} running</span>
+                <span className="text-slate-600">·</span>
+                <span className="text-slate-500 tabular-nums">{offlineCount} standby</span>
               </div>
             </div>
           </div>
@@ -154,10 +153,10 @@ export function MachineSlideMenu() {
               type="button"
               onClick={toggleMenuPin}
               title={isMenuPinned ? 'Unpin drawer (overlay mode)' : 'Pin drawer side-by-side'}
-              className={`hidden lg:flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer ${
+              className={`hidden lg:flex items-center justify-center w-7 h-7 rounded-lg border transition-colors cursor-pointer ${
                 isMenuPinned
-                  ? 'bg-blue-600/20 text-blue-300 border-blue-500/40'
-                  : 'bg-slate-800/70 text-slate-400 hover:text-white border-slate-700/70'
+                  ? 'bg-blue-500/15 text-blue-300 border-blue-500/35'
+                  : 'bg-white/[0.03] text-slate-400 hover:text-white border-white/[0.07]'
               }`}
             >
               {isMenuPinned ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
@@ -166,30 +165,29 @@ export function MachineSlideMenu() {
             <button
               type="button"
               onClick={closeMenu}
-              title="Slide close menu bar"
+              title="Close drawer"
               aria-label="Close machines menu bar"
-              className="flex items-center justify-center p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition-colors cursor-pointer"
+              className="flex items-center justify-center w-7 h-7 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] text-slate-400 hover:text-white border border-white/[0.07] transition-colors cursor-pointer"
             >
               <ChevronsLeft className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Capacity Strip + Search + Filter Tabs */}
-        <div className="px-4 py-3 border-b border-slate-800/80 space-y-2.5 bg-slate-950/40 shrink-0">
-          {/* Mini Load Progress */}
+        {/* Capacity + Search + Filter */}
+        <div className="px-4 py-3 border-b border-white/[0.06] space-y-2.5 shrink-0">
           <div>
-            <div className="flex items-center justify-between text-[10px] font-mono mb-1">
-              <span className="text-slate-400 uppercase tracking-wider">Active Server Load</span>
-              <span className={`font-bold ${isHighLoad ? 'text-amber-400' : 'text-emerald-400'}`}>
-                {onlineCount} / {nominalMax} Nominal ({capacity.loadPercent}%)
+            <div className="flex items-center justify-between text-[10px] font-mono mb-1.5">
+              <span className="text-slate-500 uppercase tracking-wider">Server Load</span>
+              <span className={`font-semibold tabular-nums ${isHighLoad ? 'text-amber-400' : 'text-emerald-400'}`}>
+                {onlineCount}/{nominalMax} nominal ({capacity.loadPercent}%)
               </span>
             </div>
-            <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+            <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
                   isHighLoad
-                    ? 'bg-gradient-to-r from-amber-500 to-red-500'
+                    ? 'bg-gradient-to-r from-amber-500 to-rose-500'
                     : 'bg-gradient-to-r from-emerald-500 to-cyan-400'
                 }`}
                 style={{ width: `${Math.min(100, capacity.loadPercent)}%` }}
@@ -197,15 +195,14 @@ export function MachineSlideMenu() {
             </div>
           </div>
 
-          {/* Compact Search */}
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Filter machines..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-7 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+              placeholder="Filter machines…"
+              className="nf-input w-full rounded-lg pl-8 pr-7 py-1.5 text-xs"
             />
             {searchTerm && (
               <button
@@ -218,8 +215,7 @@ export function MachineSlideMenu() {
             )}
           </div>
 
-          {/* Filter Pills */}
-          <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px] font-semibold">
+          <div className="grid grid-cols-3 gap-1 nf-well p-1 rounded-lg text-[11px] font-medium">
             {[
               { id: 'all', label: `All (${devices.length})` },
               { id: 'on', label: `ON (${onlineCount})` },
@@ -229,9 +225,9 @@ export function MachineSlideMenu() {
                 key={tab.id}
                 type="button"
                 onClick={() => setFilterMode(tab.id)}
-                className={`py-1 rounded-md transition-all cursor-pointer ${
+                className={`py-1 rounded-md transition-all cursor-pointer tabular-nums ${
                   filterMode === tab.id
-                    ? 'bg-slate-800 text-white shadow-sm'
+                    ? 'bg-white/[0.1] text-white font-semibold'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -241,11 +237,11 @@ export function MachineSlideMenu() {
           </div>
         </div>
 
-        {/* Scrollable Machine Items with Sliding ON/OFF Switches */}
+        {/* Machine Rows */}
         <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2 nexus-scrollbar">
           {filteredDevices.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500">
-              No machines match "{searchTerm || filterMode}".
+            <div className="py-12 text-center text-xs text-slate-500">
+              No machines match &ldquo;{searchTerm || filterMode}&rdquo;.
             </div>
           ) : (
             filteredDevices.map((device) => {
@@ -261,27 +257,26 @@ export function MachineSlideMenu() {
                 <div
                   key={device.deviceId}
                   onClick={() => handleSelectMachine(device.deviceId)}
-                  className={`group rounded-xl border p-3 transition-all duration-200 cursor-pointer ${
+                  className={`group rounded-xl border p-3 transition-all duration-150 cursor-pointer ${
                     isSelected
-                      ? 'border-blue-500/80 bg-gradient-to-r from-blue-950/40 to-slate-900 ring-1 ring-blue-500/30 shadow-md'
+                      ? 'border-blue-500/50 bg-blue-500/[0.08] ring-1 ring-blue-500/20'
                       : isOnline
-                      ? 'border-slate-800 bg-slate-950/75 hover:border-slate-700 hover:bg-slate-950'
-                      : 'border-slate-800/60 bg-slate-950/35 hover:border-slate-700/80 hover:bg-slate-950/60'
+                      ? 'border-white/[0.07] bg-white/[0.02] hover:border-white/[0.13] hover:bg-white/[0.04]'
+                      : 'border-white/[0.04] bg-transparent opacity-75 hover:opacity-100 hover:border-white/[0.09]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2.5">
-                    {/* Left: Machine Icon & Name */}
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border transition-colors ${
                           isOverheat
-                            ? 'bg-red-500/15 text-red-400 border-red-500/40'
+                            ? 'bg-red-500/10 text-red-400 border-red-500/25'
                             : isOnline
-                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                            : 'bg-slate-800/80 text-slate-500 border-slate-700/70'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : 'bg-white/[0.03] text-slate-500 border-white/[0.06]'
                         }`}
                       >
-                        <Icon className={`w-4 h-4 ${isOverheat ? 'animate-pulse' : ''}`} />
+                        <Icon className="w-4 h-4" />
                       </div>
 
                       <div className="min-w-0 flex-1">
@@ -289,101 +284,91 @@ export function MachineSlideMenu() {
                           <span
                             className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                               isOverheat
-                                ? 'bg-red-400 animate-ping'
+                                ? 'bg-red-400 animate-pulse'
                                 : isOnline
-                                ? 'bg-emerald-400 animate-pulse'
+                                ? 'bg-emerald-400'
                                 : 'bg-slate-600'
                             }`}
                           />
-                          <h3 className="text-xs font-bold text-white truncate group-hover:text-blue-300 transition-colors">
+                          <h3 className="text-xs font-semibold text-white truncate group-hover:text-blue-300 transition-colors">
                             {device.name}
                           </h3>
                         </div>
-                        <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400 mt-0.5">
-                          <span>{device.deviceId}</span>
-                          <span className="text-slate-600">•</span>
-                          <span className="capitalize text-slate-500">{device.type}</span>
+                        <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-500 mt-0.5">
+                          <span className="text-slate-400">{device.deviceId}</span>
+                          <span>·</span>
+                          <span className="capitalize">{device.type}</span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Right: Tactile Sliding ON / OFF Switch Button */}
+                    {/* Sliding Toggle Switch */}
                     <button
                       type="button"
                       role="switch"
                       aria-checked={isOnline}
                       aria-label={`Turn ${isOnline ? 'OFF' : 'ON'} ${device.name}`}
-                      title={isOnline ? `Click to turn ${device.name} OFF` : `Click to turn ${device.name} ON`}
                       disabled={isBusy}
                       onClick={(e) => {
                         e.stopPropagation();
                         togglePower(device.deviceId);
                       }}
-                      className={`relative inline-flex items-center w-[64px] h-7 rounded-full border transition-all duration-300 ease-out shrink-0 cursor-pointer active:scale-95 disabled:opacity-60 ${
+                      className={`relative inline-flex items-center w-[58px] h-6 rounded-full border transition-all duration-200 ease-out shrink-0 cursor-pointer active:scale-95 disabled:opacity-60 ${
                         isOnline
-                          ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400/70 shadow-md shadow-emerald-950/60'
-                          : 'bg-slate-800 hover:bg-slate-700 border-slate-600/80'
+                          ? 'bg-emerald-500/90 hover:bg-emerald-500 border-emerald-400/50'
+                          : 'bg-slate-800 hover:bg-slate-700 border-white/10'
                       }`}
                     >
-                      {/* Embedded ON / OFF Labels */}
                       <span
-                        className={`absolute left-2 text-[10px] font-extrabold font-mono tracking-tight transition-opacity duration-200 ${
+                        className={`absolute left-2 text-[9px] font-bold font-mono tracking-tight transition-opacity ${
                           isOnline ? 'opacity-100 text-white' : 'opacity-0'
                         }`}
                       >
                         ON
                       </span>
                       <span
-                        className={`absolute right-1.5 text-[10px] font-bold font-mono tracking-tight transition-opacity duration-200 ${
-                          isOnline ? 'opacity-0' : 'opacity-100 text-slate-300'
+                        className={`absolute right-1.5 text-[9px] font-semibold font-mono tracking-tight transition-opacity ${
+                          isOnline ? 'opacity-0' : 'opacity-100 text-slate-400'
                         }`}
                       >
                         OFF
                       </span>
-
-                      {/* Sliding Thumb Knob */}
                       <span
-                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          isOnline ? 'translate-x-[38px]' : 'translate-x-1'
+                        className={`inline-flex items-center justify-center w-4 h-4 rounded-full bg-white shadow-sm transform transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          isOnline ? 'translate-x-[36px]' : 'translate-x-1'
                         }`}
                       >
                         {isBusy ? (
-                          <Loader2 className="w-3 h-3 text-slate-700 animate-spin" />
+                          <Loader2 className="w-2.5 h-2.5 text-slate-700 animate-spin" />
                         ) : (
                           <Power
-                            className={`w-2.5 h-2.5 ${
-                              isOnline ? 'text-emerald-600' : 'text-slate-500'
-                            }`}
+                            className={`w-2.5 h-2.5 ${isOnline ? 'text-emerald-600' : 'text-slate-500'}`}
                           />
                         )}
                       </span>
                     </button>
                   </div>
 
-                  {/* Live Sensor Strip inside each machine row */}
-                  <div className="mt-2.5 pt-2 border-t border-slate-800/70 flex items-center justify-between text-[11px] font-mono tabular-nums">
+                  {/* Sensor Readout Strip */}
+                  <div className="mt-2.5 pt-2 border-t border-white/[0.05] flex items-center justify-between text-[11px] font-mono tabular-nums">
                     {isOnline ? (
                       <>
-                        <span
-                          className={`flex items-center gap-1 font-bold ${
-                            isOverheat ? 'text-red-400 animate-pulse' : 'text-blue-300'
-                          }`}
-                        >
+                        <span className={`flex items-center gap-1 font-semibold ${isOverheat ? 'text-red-400' : 'text-sky-300'}`}>
                           <Thermometer className="w-3 h-3" />
                           {reading.temperature !== undefined ? `${reading.temperature}°C` : '--'}
                         </span>
-                        <span className="flex items-center gap-1 text-amber-300 font-semibold">
+                        <span className="flex items-center gap-1 text-amber-300/90 font-medium">
                           <Gauge className="w-3 h-3" />
                           {reading.pressure !== undefined ? `${reading.pressure} PSI` : '--'}
                         </span>
-                        <span className="flex items-center gap-1 text-emerald-300 font-semibold">
+                        <span className="flex items-center gap-1 text-emerald-300/90 font-medium">
                           <Droplets className="w-3 h-3" />
                           {reading.humidity !== undefined ? `${reading.humidity}%` : '--'}
                         </span>
                       </>
                     ) : (
                       <div className="w-full flex items-center justify-between text-[10px] text-slate-500">
-                        <span>Standby Mode</span>
+                        <span>Standby</span>
                         <span>Ambient {reading.temperature ?? 24}°C</span>
                       </div>
                     )}
@@ -394,13 +379,13 @@ export function MachineSlideMenu() {
           )}
         </div>
 
-        {/* Sticky Footer Bulk Controls */}
-        <div className="px-4 py-3 border-t border-slate-800/90 bg-slate-950/90 flex items-center gap-2 shrink-0">
+        {/* Sticky Footer */}
+        <div className="px-4 py-3 border-t border-white/[0.06] bg-[#070a10]/80 flex items-center gap-2 shrink-0">
           <button
             type="button"
             disabled={isBulkBusy || onlineCount === devices.length}
             onClick={() => bulkTogglePower('start_all')}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold bg-emerald-600/90 hover:bg-emerald-500 text-white border border-emerald-400/50 transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <PlaySquare className="w-3.5 h-3.5" />
             <span>All ON</span>
@@ -410,7 +395,7 @@ export function MachineSlideMenu() {
             type="button"
             disabled={isBulkBusy || onlineCount === 0}
             onClick={() => bulkTogglePower('stop_all')}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-red-950/90 text-slate-300 hover:text-red-300 border border-slate-700 hover:border-red-800/70 transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold bg-white/[0.03] hover:bg-red-500/15 text-slate-300 hover:text-red-300 border border-white/[0.08] hover:border-red-500/30 transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Square className="w-3.5 h-3.5 text-red-400" />
             <span>All OFF</span>

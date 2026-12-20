@@ -14,11 +14,38 @@ import {
 } from 'recharts';
 import { Activity, Thermometer, Gauge, Droplets, Power, Layers } from 'lucide-react';
 
+function CustomTelemetryTooltip({ active, payload, label }) {
+  if (!active || !payload || payload.length === 0) return null;
+
+  return (
+    <div className="rounded-xl bg-[#0b101b]/95 border border-white/[0.1] backdrop-blur-xl px-3 py-2.5 shadow-2xl shadow-black/70">
+      <div className="text-[10px] font-mono text-slate-400 mb-1.5 pb-1 border-b border-white/[0.06]">
+        {label}
+      </div>
+      <div className="space-y-1">
+        {payload.map((entry) => (
+          <div key={entry.dataKey} className="flex items-center justify-between gap-4 text-xs">
+            <span className="flex items-center gap-1.5 text-slate-300">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: entry.color }}
+              />
+              {entry.name}
+            </span>
+            <span className="font-mono font-semibold text-white tabular-nums">
+              {entry.value}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function LiveChart({
   dataPoints = [],
   currentReading,
   deviceId = 'TURBINE_001',
-  devices = [],
   runningDevices = [],
   onSelectDevice,
   isOnline = true,
@@ -46,22 +73,21 @@ export function LiveChart({
     currentReading.temperature > threshold;
 
   const metricConfig = {
-    temperature: { label: 'Temperature', unit: '°C', color: '#3b82f6', icon: Thermometer },
-    pressure: { label: 'Pressure', unit: 'PSI', color: '#f59e0b', icon: Gauge },
-    humidity: { label: 'Humidity', unit: '%', color: '#10b981', icon: Droplets },
-    all: { label: 'Tri-Sensor Overview', unit: 'All', color: '#818cf8', icon: Layers },
+    temperature: { label: 'Temp', fullLabel: 'Temperature (°C)', unit: '°C', color: '#38bdf8', icon: Thermometer },
+    pressure: { label: 'Pressure', fullLabel: 'Pressure (PSI)', unit: 'PSI', color: '#f59e0b', icon: Gauge },
+    humidity: { label: 'Humidity', fullLabel: 'Humidity (%)', unit: '%', color: '#34d399', icon: Droplets },
+    all: { label: 'All', fullLabel: 'Tri-Sensor Overview', unit: 'All', color: '#818cf8', icon: Layers },
   };
 
   const currentCfg = metricConfig[selectedMetric];
 
-  // Window statistics
   const stats = useMemo(() => {
-    if (chartData.length === 0) return { min: 0, max: 0, avg: 0 };
+    if (chartData.length === 0) return { min: '--', max: '--', avg: '--' };
     const metricKey = selectedMetric === 'all' ? 'temperature' : selectedMetric;
     const vals = chartData
       .map((d) => d[metricKey])
       .filter((v) => v !== undefined && !isNaN(v));
-    if (vals.length === 0) return { min: 0, max: 0, avg: 0 };
+    if (vals.length === 0) return { min: '--', max: '--', avg: '--' };
     const min = Math.min(...vals);
     const max = Math.max(...vals);
     const sum = vals.reduce((a, b) => a + b, 0);
@@ -70,29 +96,58 @@ export function LiveChart({
   }, [chartData, selectedMetric]);
 
   return (
-    <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
-      {/* Chart Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-slate-800">
+    <div className="nf-panel rounded-2xl p-5 flex flex-col">
+      {/* Header Row */}
+      <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-white/[0.06]">
         <div>
           <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-blue-400" />
-            <h3 className="text-base font-bold text-white tracking-tight">Real-Time Telemetry Stream</h3>
+            <Activity className="w-4 h-4 text-sky-400" />
+            <h2 className="text-sm font-semibold text-white tracking-tight">Live Telemetry</h2>
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white/[0.05] text-slate-300 border border-white/[0.07]">
+              {deviceId}
+            </span>
           </div>
-          <p className="text-xs text-slate-400 mt-0.5">Monitoring {deviceId} across rolling window ({chartData.length} samples)</p>
+          <div className="flex items-baseline gap-2.5 mt-2 tabular-nums">
+            <span
+              className={`text-2xl sm:text-3xl font-bold font-mono tracking-tight ${
+                isAboveThreshold ? 'text-rose-400' : 'text-white'
+              }`}
+            >
+              {selectedMetric === 'all'
+                ? `${currentReading?.temperature ?? '--'}°C`
+                : latestVal !== undefined
+                ? `${latestVal}`
+                : '--'}
+              {selectedMetric !== 'all' && (
+                <span className="text-sm font-medium text-slate-500 ml-1">{currentCfg.unit}</span>
+              )}
+            </span>
+            {selectedMetric === 'all' && (
+              <span className="text-sm font-mono text-amber-300/90">
+                {currentReading?.pressure ?? '--'} PSI · {currentReading?.humidity ?? '--'}%
+              </span>
+            )}
+            {isAboveThreshold && (
+              <span className="text-[10px] bg-rose-500/15 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded-md font-mono font-semibold">
+                OVER {threshold}°C
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Metric Selector Tabs */}
-        <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        {/* Segmented Metric Tabs */}
+        <div className="flex items-center gap-1 nf-well p-1 rounded-xl">
           {Object.entries(metricConfig).map(([key, cfg]) => {
             const Icon = cfg.icon;
             const isSelected = selectedMetric === key;
             return (
               <button
                 key={key}
+                type="button"
                 onClick={() => setSelectedMetric(key)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-slate-800 text-white shadow-sm ring-1 ring-slate-700'
+                    ? 'bg-white/[0.1] text-white font-semibold ring-1 ring-white/[0.08]'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -102,58 +157,38 @@ export function LiveChart({
             );
           })}
         </div>
-
-        {/* Live Metrics Callout */}
-        <div className="text-right tabular-nums">
-          <span className="text-[10px] uppercase font-mono text-slate-400 block">
-            {selectedMetric === 'all' ? 'Live Temp / Pressure' : `Current ${currentCfg.label}`}
-          </span>
-          <div className="flex items-baseline gap-1.5 justify-end">
-            <span
-              className={`text-2xl font-black font-mono tracking-tight ${
-                isAboveThreshold ? 'text-red-400 animate-pulse' : 'text-white'
-              }`}
-              style={{ color: !isAboveThreshold && selectedMetric !== 'all' ? currentCfg.color : undefined }}
-            >
-              {selectedMetric === 'all'
-                ? `${currentReading?.temperature ?? '--'}°C / ${currentReading?.pressure ?? '--'} PSI`
-                : latestVal !== undefined ? `${latestVal} ${currentCfg.unit}` : '--'}
-            </span>
-            {isAboveThreshold && (
-              <span className="text-[10px] bg-red-950 text-red-300 border border-red-800 px-2 py-0.5 rounded-full font-mono font-bold animate-pulse">
-                THRESHOLD EXCEEDED
-              </span>
-            )}
-          </div>
-        </div>
       </div>
 
-      {/* Running Machines Live Stream Switcher */}
+      {/* Compact Active Stream Switcher */}
       {runningDevices && runningDevices.length > 0 && (
-        <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-800/80 flex-wrap">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            Switch Active Stream:
+        <div className="flex items-center gap-1.5 py-3 flex-wrap">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mr-1">
+            Stream:
           </span>
           {runningDevices.map((d) => {
             const isSelected = d.deviceId === deviceId;
             const temp = d.lastReading?.temperature;
+            const isHot = temp !== undefined && temp > threshold;
             return (
               <button
                 key={d.deviceId}
+                type="button"
                 onClick={() => onSelectDevice && onSelectDevice(d.deviceId)}
-                title={`Click to view live stream for ${d.name} (${d.deviceId})`}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all cursor-pointer border ${
                   isSelected
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-950/50 ring-1 ring-blue-400'
-                    : 'bg-slate-950/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800'
+                    ? 'bg-blue-500/15 text-blue-200 border-blue-500/40 font-semibold'
+                    : 'bg-white/[0.02] hover:bg-white/[0.06] text-slate-400 hover:text-slate-200 border-white/[0.06]'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-emerald-400'}`} />
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isHot ? 'bg-rose-400' : isSelected ? 'bg-blue-400' : 'bg-emerald-400'
+                  }`}
+                />
                 <span>{d.deviceId}</span>
                 {temp !== undefined && (
-                  <span className={`text-[11px] ${temp > threshold ? 'text-red-300 font-extrabold' : isSelected ? 'text-blue-100' : 'text-slate-400'}`}>
-                    {temp}°C
+                  <span className={isHot ? 'text-rose-300 font-semibold' : 'text-slate-500'}>
+                    {temp}°
                   </span>
                 )}
               </button>
@@ -163,66 +198,62 @@ export function LiveChart({
       )}
 
       {!isOnline && (
-        <div className="mb-4 px-4 py-2.5 rounded-xl bg-amber-950/40 border border-amber-800/60 text-xs text-amber-300 flex items-center justify-between">
+        <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200 flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 font-medium">
-            <Power className="w-4 h-4 text-amber-400" />
-            {deviceId} is currently Powered OFF (Standby)
+            <Power className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>{deviceId} is currently on standby.</span>
           </span>
-          <span className="text-[11px] text-amber-400/80 font-mono">Click START in equipment panel to resume telemetry</span>
+          <span className="text-[11px] text-amber-300/80 font-mono">Power ON to resume stream</span>
         </div>
       )}
 
-      {/* Chart Canvas */}
-      <div className="h-72 w-full">
+      {/* Chart Area */}
+      <div className="h-[300px] w-full mt-1">
         {chartData.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-slate-500 text-xs space-y-2">
-            <Activity className="w-6 h-6 animate-pulse text-blue-500" />
-            <p>Connecting to 1Hz sensor feed and streaming live readings for {deviceId}...</p>
+          <div className="h-full flex flex-col items-center justify-center text-slate-500 text-xs space-y-2 rounded-xl nf-well">
+            <Activity className="w-5 h-5 text-sky-400/70" />
+            <p>Waiting for 1Hz sensor frames from {deviceId}…</p>
           </div>
         ) : selectedMetric === 'all' ? (
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+            <LineChart data={chartData} margin={{ top: 12, right: 12, left: -14, bottom: 0 }}>
+              <CartesianGrid stroke="rgba(148, 163, 184, 0.08)" strokeDasharray="3 4" vertical={false} />
               <XAxis
                 dataKey="timeStr"
-                stroke="#64748b"
-                tick={{ fontSize: 10 }}
+                stroke="#475569"
+                tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={false}
                 interval="preserveStartEnd"
               />
               <YAxis
                 domain={['auto', 'auto']}
-                stroke="#64748b"
-                tick={{ fontSize: 10 }}
+                stroke="#475569"
+                tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={false}
               />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0f172a',
-                  borderColor: '#334155',
-                  borderRadius: '0.75rem',
-                  fontSize: '12px',
-                  color: '#fff',
-                  boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.5)',
-                }}
-              />
-              <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }} />
+              <Tooltip content={<CustomTelemetryTooltip />} cursor={{ stroke: 'rgba(148,163,184,0.2)', strokeDasharray: '4 4' }} />
+              <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px', color: '#94a3b8' }} iconType="circle" />
               <ReferenceLine
                 y={threshold}
-                stroke="#ef4444"
+                stroke="rgba(244, 63, 94, 0.65)"
                 strokeDasharray="4 4"
                 label={{
-                  value: `Threshold: ${threshold}°C`,
-                  fill: '#ef4444',
+                  value: `${threshold}°C limit`,
+                  fill: '#fb7185',
                   fontSize: 10,
                   position: 'insideTopRight',
                 }}
               />
               <Line
                 type="monotone"
-                name="Temperature (°C)"
+                name="Temp (°C)"
                 dataKey="temperature"
-                stroke="#3b82f6"
+                stroke="#38bdf8"
                 strokeWidth={2}
-                dot={{ r: 1.5, fill: '#3b82f6' }}
+                dot={false}
+                activeDot={{ r: 4, fill: '#38bdf8', stroke: '#070a10', strokeWidth: 2 }}
                 isAnimationActive={false}
               />
               <Line
@@ -231,59 +262,56 @@ export function LiveChart({
                 dataKey="pressure"
                 stroke="#f59e0b"
                 strokeWidth={2}
-                dot={{ r: 1.5, fill: '#f59e0b' }}
+                dot={false}
+                activeDot={{ r: 4, fill: '#f59e0b', stroke: '#070a10', strokeWidth: 2 }}
                 isAnimationActive={false}
               />
               <Line
                 type="monotone"
                 name="Humidity (%)"
                 dataKey="humidity"
-                stroke="#10b981"
+                stroke="#34d399"
                 strokeWidth={2}
-                dot={{ r: 1.5, fill: '#10b981' }}
+                dot={false}
+                activeDot={{ r: 4, fill: '#34d399', stroke: '#070a10', strokeWidth: 2 }}
                 isAnimationActive={false}
               />
             </LineChart>
           </ResponsiveContainer>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+            <AreaChart data={chartData} margin={{ top: 12, right: 12, left: -14, bottom: 0 }}>
               <defs>
                 <linearGradient id={`metricGradient-${selectedMetric}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={currentCfg.color} stopOpacity={0.35} />
-                  <stop offset="95%" stopColor={currentCfg.color} stopOpacity={0.0} />
+                  <stop offset="0%" stopColor={currentCfg.color} stopOpacity={0.28} />
+                  <stop offset="100%" stopColor={currentCfg.color} stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+              <CartesianGrid stroke="rgba(148, 163, 184, 0.08)" strokeDasharray="3 4" vertical={false} />
               <XAxis
                 dataKey="timeStr"
-                stroke="#64748b"
-                tick={{ fontSize: 10 }}
+                stroke="#475569"
+                tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={false}
                 interval="preserveStartEnd"
               />
               <YAxis
                 domain={['auto', 'auto']}
-                stroke="#64748b"
-                tick={{ fontSize: 10 }}
+                stroke="#475569"
+                tick={{ fontSize: 10, fill: '#64748b', fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={false}
               />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0f172a',
-                  borderColor: '#334155',
-                  borderRadius: '0.75rem',
-                  fontSize: '12px',
-                  color: '#fff',
-                  boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.5)',
-                }}
-              />
+              <Tooltip content={<CustomTelemetryTooltip />} cursor={{ stroke: 'rgba(148,163,184,0.2)', strokeDasharray: '4 4' }} />
               {selectedMetric === 'temperature' && (
                 <ReferenceLine
                   y={threshold}
-                  stroke="#ef4444"
+                  stroke="rgba(244, 63, 94, 0.65)"
                   strokeDasharray="4 4"
                   label={{
-                    value: `Threshold: ${threshold}°C`,
-                    fill: '#ef4444',
+                    value: `${threshold}°C limit`,
+                    fill: '#fb7185',
                     fontSize: 10,
                     position: 'insideTopRight',
                   }}
@@ -291,14 +319,14 @@ export function LiveChart({
               )}
               <Area
                 type="monotone"
-                name={currentCfg.label}
+                name={currentCfg.fullLabel}
                 dataKey={selectedMetric}
                 stroke={currentCfg.color}
-                strokeWidth={2.5}
+                strokeWidth={2}
                 fillOpacity={1}
                 fill={`url(#metricGradient-${selectedMetric})`}
-                dot={{ r: 2, fill: currentCfg.color }}
-                activeDot={{ r: 5, fill: currentCfg.color }}
+                dot={false}
+                activeDot={{ r: 4, fill: currentCfg.color, stroke: '#070a10', strokeWidth: 2 }}
                 isAnimationActive={false}
               />
             </AreaChart>
@@ -306,20 +334,35 @@ export function LiveChart({
         )}
       </div>
 
-      {/* Statistical Analytics Drawer */}
-      <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 font-mono tabular-nums gap-2">
-        <div className="flex items-center gap-4">
-          <span>Min: <strong className="text-white">{stats.min}</strong> {selectedMetric === 'all' ? '°C' : currentCfg.unit}</span>
-          <span>Avg: <strong className="text-white">{stats.avg}</strong> {selectedMetric === 'all' ? '°C' : currentCfg.unit}</span>
-          <span>Max: <strong className={stats.max > threshold ? 'text-red-400' : 'text-white'}>{stats.max}</strong> {selectedMetric === 'all' ? '°C' : currentCfg.unit}</span>
-        </div>
-        <div className="flex items-center gap-3 text-[11px] text-slate-500">
-          <span>Buffer: {chartData.length} frames</span>
-          <span>•</span>
-          <span className="flex items-center gap-1 text-emerald-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            RxJS Stream Live
+      {/* Window Stats Footer */}
+      <div className="mt-4 pt-3 border-t border-white/[0.06] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono tabular-nums">
+        <div className="nf-well rounded-lg px-3 py-2 flex items-center justify-between">
+          <span className="text-[10px] text-slate-500 uppercase">Min</span>
+          <span className="font-semibold text-slate-200">
+            {stats.min} {selectedMetric === 'all' ? '°C' : currentCfg.unit}
           </span>
+        </div>
+        <div className="nf-well rounded-lg px-3 py-2 flex items-center justify-between">
+          <span className="text-[10px] text-slate-500 uppercase">Avg</span>
+          <span className="font-semibold text-slate-200">
+            {stats.avg} {selectedMetric === 'all' ? '°C' : currentCfg.unit}
+          </span>
+        </div>
+        <div className="nf-well rounded-lg px-3 py-2 flex items-center justify-between">
+          <span className="text-[10px] text-slate-500 uppercase">Max</span>
+          <span
+            className={`font-semibold ${
+              typeof stats.max === 'number' && stats.max > threshold && (selectedMetric === 'temperature' || selectedMetric === 'all')
+                ? 'text-rose-400'
+                : 'text-slate-200'
+            }`}
+          >
+            {stats.max} {selectedMetric === 'all' ? '°C' : currentCfg.unit}
+          </span>
+        </div>
+        <div className="nf-well rounded-lg px-3 py-2 flex items-center justify-between">
+          <span className="text-[10px] text-slate-500 uppercase">Samples</span>
+          <span className="font-semibold text-emerald-400">{chartData.length}</span>
         </div>
       </div>
     </div>

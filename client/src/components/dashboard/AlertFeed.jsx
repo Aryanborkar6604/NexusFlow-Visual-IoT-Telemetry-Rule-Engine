@@ -1,207 +1,87 @@
 import React, { useState } from 'react';
-import { BellRing, ShieldAlert, Clock, Activity, Zap, Flame, Volume2, VolumeX } from 'lucide-react';
+import { BellRing, ShieldAlert, Clock, Activity, Flame } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { alertService } from '../../services/alertService.js';
 import { useMachines } from '../../context/MachineContext.jsx';
-import { unlockAlertAudio } from '../../utils/alertSound.js';
 
 export function AlertFeed({ alerts = [], runningDevices = [], activeDeviceId, onSelectDevice }) {
-  const [activeTab, setActiveTab] = useState('running'); // 'running' | 'alerts'
-  const [isSpiking, setIsSpiking] = useState(false);
-  const { notifyToast, soundEnabled, toggleSound, isAlertRinging } = useMachines();
-
-  const handleTriggerSpike = async (e) => {
-    e.stopPropagation();
-    const target = activeDeviceId || 'TURBINE_001';
-    setIsSpiking(true);
-    await unlockAlertAudio();
-    try {
-      await alertService.triggerTestSpike(target, 93.5);
-      notifyToast({
-        title: `Spike Test Fired on ${target}`,
-        message: '93.5°C reading dispatched to Alert Sentinel.',
-        type: 'warning',
-      });
-    } catch (err) {
-      console.warn('Failed to trigger spike:', err.message);
-    } finally {
-      setTimeout(() => setIsSpiking(false), 1200);
-    }
-  };
+  const [activeTab, setActiveTab] = useState('alerts'); // Default to real alerts (running units are shown below)
+  const { isAlertRinging } = useMachines();
 
   return (
     <div
-      className={`bg-gradient-to-b from-slate-900 to-slate-900/90 border rounded-2xl p-4 shadow-xl flex flex-col lg:sticky lg:top-[82px] lg:max-h-[calc(100vh-106px)] transition-all duration-300 ${
-        isAlertRinging ? 'border-red-500/80 ring-1 ring-red-500/40' : 'border-slate-800'
+      className={`nf-panel rounded-2xl p-4 flex flex-col lg:h-[494px] transition-all duration-300 ${
+        isAlertRinging ? 'border-rose-500/60 ring-1 ring-rose-500/30' : ''
       }`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-slate-800 gap-2">
+      <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/[0.06] gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <BellRing
             className={`w-4 h-4 shrink-0 ${
-              isAlertRinging ? 'text-red-400 animate-bounce' : 'text-red-400'
+              isAlertRinging ? 'text-rose-400 animate-bounce' : alerts.length > 0 ? 'text-rose-400' : 'text-slate-400'
             }`}
           />
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 truncate">
-            Live Stream &amp; Alerts
-          </h3>
+          <h2 className="text-sm font-semibold text-white tracking-tight truncate">
+            Event Feed
+          </h2>
+          {alerts.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/25 tabular-nums">
+              {alerts.length}
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={toggleSound}
-            title={soundEnabled ? 'Mute alert beep sound' : 'Enable alert beep sound'}
-            className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border transition-all cursor-pointer ${
-              soundEnabled
-                ? isAlertRinging
-                  ? 'bg-red-950/90 text-red-300 border-red-500/70 animate-pulse'
-                  : 'bg-blue-950/80 text-blue-300 border-blue-800/70 hover:bg-blue-900/80'
-                : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
-            }`}
-          >
-            {soundEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
-            <span>{soundEnabled ? 'Beep ON' : 'Muted'}</span>
-          </button>
-
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-800/70 flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            {runningDevices.length} ON
-          </span>
-          <Link to="/history" className="text-[11px] text-blue-400 hover:text-blue-300 font-medium ml-0.5">
-            History &rarr;
-          </Link>
-        </div>
+        <Link
+          to="/history"
+          className="text-[11px] font-medium text-blue-400 hover:text-blue-300 transition-colors whitespace-nowrap"
+        >
+          View log &rarr;
+        </Link>
       </div>
 
-      {/* Tabs: Running Machines vs Critical Alerts */}
-      <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 mb-3 text-xs font-medium">
+      {/* Segmented Tabs */}
+      <div className="grid grid-cols-2 gap-1 nf-well p-1 rounded-xl mb-3 text-xs font-medium">
         <button
+          type="button"
+          onClick={() => setActiveTab('alerts')}
+          className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-all cursor-pointer tabular-nums ${
+            activeTab === 'alerts'
+              ? 'bg-white/[0.1] text-white font-semibold'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Flame className="w-3.5 h-3.5 text-rose-400" />
+          <span>Alerts ({alerts.length})</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('running')}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-all cursor-pointer tabular-nums ${
             activeTab === 'running'
-              ? 'bg-slate-800 text-white font-bold shadow-sm'
+              ? 'bg-white/[0.1] text-white font-semibold'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <Activity className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Active Machines ({runningDevices.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('alerts')}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md transition-all cursor-pointer ${
-            activeTab === 'alerts'
-              ? 'bg-slate-800 text-white font-bold shadow-sm'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5 text-red-400" />
-          <span>Threshold Alerts ({alerts.length})</span>
+          <span>Active ({runningDevices.length})</span>
         </button>
       </div>
 
-      {/* Quick Demo Spike Trigger */}
-      <div className="mb-3 px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80 flex items-center justify-between text-xs">
-        <span className="text-[11px] text-slate-400 flex items-center gap-1">
-          <Zap className="w-3.5 h-3.5 text-amber-400" />
-          Test Sentinel Alert:
-        </span>
-        <button
-          onClick={handleTriggerSpike}
-          disabled={isSpiking}
-          className="px-2 py-0.5 rounded bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-800 text-[11px] font-bold font-mono transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-        >
-          {isSpiking ? 'Spiking...' : '⚡ Trigger Spike'}
-        </button>
-      </div>
-
-      {/* Body Content */}
-      <div className="space-y-2 flex-1 overflow-y-auto nexus-scrollbar max-h-[520px] lg:max-h-none pr-1">
-        {activeTab === 'running' ? (
-          /* Running Machines Live Readout Stream */
-          runningDevices.length === 0 ? (
-            <div className="h-44 flex flex-col items-center justify-center text-center text-slate-500">
-              <Activity className="w-6 h-6 mb-1 text-slate-600" />
-              <p className="text-xs font-semibold text-slate-400">No Machines Currently Running</p>
-              <p className="text-[11px] text-slate-600 mt-0.5">Toggle ON a machine to view its live readings stream</p>
-            </div>
-          ) : (
-            runningDevices.map((device) => {
-              const reading = device.lastReading || {};
-              const isSelected = device.deviceId === activeDeviceId;
-              const isOverheat = reading.temperature > 80;
-              const time = reading.timestamp
-                ? new Date(reading.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                : 'Live';
-
-              return (
-                <div
-                  key={device.deviceId}
-                  onClick={() => onSelectDevice && onSelectDevice(device.deviceId)}
-                  className={`p-2.5 rounded-lg border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-blue-500 bg-blue-950/30 shadow-md ring-1 ring-blue-500/40'
-                      : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                      <span className="font-bold text-xs text-white truncate">{device.name}</span>
-                    </div>
-                    <span className="text-[10px] font-mono text-emerald-400 font-bold shrink-0 ml-1">
-                      {device.deviceId}
-                    </span>
-                  </div>
-
-                  {/* 3 Real-time Live Sensor Readouts */}
-                  <div className="grid grid-cols-3 gap-1.5 text-center my-1.5 tabular-nums">
-                    <div className="bg-slate-900/90 py-1 px-1 rounded border border-slate-800/80">
-                      <span className="text-[9px] text-slate-400 block font-mono">TEMP</span>
-                      <span className={`text-xs font-mono font-bold ${isOverheat ? 'text-red-400 animate-pulse' : 'text-blue-300'}`}>
-                        {reading.temperature !== undefined ? `${reading.temperature}°C` : '--'}
-                      </span>
-                    </div>
-
-                    <div className="bg-slate-900/90 py-1 px-1 rounded border border-slate-800/80">
-                      <span className="text-[9px] text-slate-400 block font-mono">PRESS</span>
-                      <span className="text-xs font-mono font-bold text-amber-300">
-                        {reading.pressure !== undefined ? `${reading.pressure} PSI` : '--'}
-                      </span>
-                    </div>
-
-                    <div className="bg-slate-900/90 py-1 px-1 rounded border border-slate-800/80">
-                      <span className="text-[9px] text-slate-400 block font-mono">HUM</span>
-                      <span className="text-xs font-mono font-bold text-emerald-300">
-                        {reading.humidity !== undefined ? `${reading.humidity}%` : '--'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono mt-1 pt-1 border-t border-slate-800/60">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-slate-500" />
-                      {time}
-                    </span>
-                    <span className={isSelected ? 'text-blue-400 font-semibold' : 'text-slate-400 hover:text-blue-300'}>
-                      {isSelected ? 'Viewing Graph' : 'View Graph →'}
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          )
-        ) : (
-          /* Threshold Alerts Feed */
+      {/* Scrollable Feed */}
+      <div className="space-y-2 flex-1 overflow-y-auto nexus-scrollbar max-h-[380px] lg:max-h-none pr-1">
+        {activeTab === 'alerts' ? (
           alerts.length === 0 ? (
-            <div className="h-44 flex flex-col items-center justify-center text-center text-slate-500">
-              <ShieldAlert className="w-6 h-6 mb-1 text-slate-600" />
-              <p className="text-xs font-semibold text-slate-400">No Critical Alerts Fired</p>
-              <p className="text-[11px] text-slate-600 mt-0.5">Click "Trigger Spike" above to test sentinel alerts</p>
+            <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-4">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center text-slate-500 mb-3">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <p className="text-xs font-semibold text-slate-300">No threshold breaches</p>
+              <p className="text-[11px] text-slate-500 mt-1 max-w-[210px]">
+                Use &ldquo;Simulate Spike&rdquo; in the top bar to test overheat detection.
+              </p>
             </div>
           ) : (
-            alerts.slice(0, 10).map((alert) => {
+            alerts.slice(0, 15).map((alert) => {
               const time = new Date(alert.createdAt).toLocaleTimeString([], {
                 hour: '2-digit',
                 minute: '2-digit',
@@ -212,29 +92,91 @@ export function AlertFeed({ alerts = [], runningDevices = [], activeDeviceId, on
                 <div
                   key={alert.id || alert._id}
                   onClick={() => onSelectDevice && alert.deviceId && onSelectDevice(alert.deviceId)}
-                  className="p-2.5 rounded-lg border border-red-900/40 bg-red-950/20 text-xs transition-all hover:border-red-700/60 cursor-pointer"
+                  className="p-3 rounded-xl border border-white/[0.06] border-l-2 border-l-rose-500 bg-rose-500/[0.04] hover:bg-rose-500/[0.08] text-xs transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center justify-between font-semibold text-red-300 mb-1">
-                    <span className="flex items-center gap-1.5 font-bold">
-                      <Flame className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="font-mono font-semibold text-rose-300 text-[11px] truncate">
                       {alert.deviceId}
                     </span>
-                    <span className="flex items-center gap-1 font-mono text-[10px] text-slate-400 font-normal">
+                    <span className="flex items-center gap-1 font-mono text-[10px] text-slate-500 shrink-0 tabular-nums">
                       <Clock className="w-3 h-3" />
                       {time}
                     </span>
                   </div>
-                  <p className="text-slate-300 font-medium text-[11px]">{alert.message}</p>
-                  <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                    <span className="truncate max-w-[170px]">{alert.workflowName || alert.workflowId}</span>
-                    <span className="bg-red-900/60 text-red-200 px-1.5 py-0.5 rounded font-bold">
-                      Val: {alert.value}°C
+                  <p className="text-slate-300 text-[11px] leading-snug">{alert.message}</p>
+                  <div className="mt-2 flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-slate-500 truncate max-w-[165px]">
+                      {alert.workflowName || alert.workflowId}
+                    </span>
+                    <span className="bg-rose-500/15 text-rose-300 border border-rose-500/25 px-1.5 py-0.5 rounded-md font-semibold tabular-nums">
+                      {alert.value}°C
                     </span>
                   </div>
                 </div>
               );
             })
           )
+        ) : runningDevices.length === 0 ? (
+          <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-4">
+            <div className="w-10 h-10 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center text-slate-500 mb-3">
+              <Activity className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-semibold text-slate-300">No machines running</p>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Power on a machine to inspect its live readings here.
+            </p>
+          </div>
+        ) : (
+          runningDevices.map((device) => {
+            const reading = device.lastReading || {};
+            const isSelected = device.deviceId === activeDeviceId;
+            const isOverheat = reading.temperature > 80;
+            return (
+              <div
+                key={device.deviceId}
+                onClick={() => onSelectDevice && onSelectDevice(device.deviceId)}
+                className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                  isSelected
+                    ? 'border-blue-500/45 bg-blue-500/[0.08]'
+                    : 'border-white/[0.06] bg-white/[0.02] hover:border-white/[0.12]'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        isOverheat ? 'bg-rose-400' : 'bg-emerald-400'
+                      }`}
+                    />
+                    <span className="font-semibold text-xs text-white truncate">{device.name}</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400 shrink-0 ml-1">
+                    {device.deviceId}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums font-mono">
+                  <div className="nf-well py-1.5 rounded-lg">
+                    <span className="text-[9px] text-slate-500 block">TEMP</span>
+                    <span className={`text-[11px] font-semibold ${isOverheat ? 'text-rose-400' : 'text-sky-300'}`}>
+                      {reading.temperature !== undefined ? `${reading.temperature}°C` : '--'}
+                    </span>
+                  </div>
+                  <div className="nf-well py-1.5 rounded-lg">
+                    <span className="text-[9px] text-slate-500 block">PRESS</span>
+                    <span className="text-[11px] font-semibold text-amber-300">
+                      {reading.pressure !== undefined ? `${reading.pressure}` : '--'}
+                    </span>
+                  </div>
+                  <div className="nf-well py-1.5 rounded-lg">
+                    <span className="text-[9px] text-slate-500 block">RH</span>
+                    <span className="text-[11px] font-semibold text-emerald-300">
+                      {reading.humidity !== undefined ? `${reading.humidity}%` : '--'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })
         )}
       </div>
     </div>

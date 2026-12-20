@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMachines } from '../context/MachineContext.jsx';
 import {
-  Bell,
   Flame,
   RefreshCw,
   ExternalLink,
@@ -12,6 +11,7 @@ import {
   Activity,
   ShieldAlert,
   Clock,
+  X,
 } from 'lucide-react';
 
 export function HistoryPage() {
@@ -91,21 +91,16 @@ export function HistoryPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-red-950/30 border border-slate-800 shadow-xl">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400">
-            <Bell className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-black text-white tracking-tight">
-              Alert Trigger &amp; Execution Audit Log
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Immutable timeline of threshold breaches, sentinel triggers, and SMS alert dispatches
-            </p>
-          </div>
+    <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+      {/* Clean Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+            Alert Audit Log
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Timeline of threshold breaches, safety sentinel triggers, and SMS alert dispatches.
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -113,7 +108,7 @@ export function HistoryPage() {
             type="button"
             onClick={handleExportCsv}
             disabled={filteredAlerts.length === 0}
-            className="flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-xl font-semibold border border-slate-700 transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 text-xs bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 px-3.5 py-2 rounded-lg font-semibold border border-white/[0.08] transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5 text-emerald-400" />
             Export CSV
@@ -123,80 +118,97 @@ export function HistoryPage() {
             type="button"
             onClick={fetchAlerts}
             disabled={loading}
-            className="flex items-center gap-1.5 text-xs bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-xl font-bold shadow-lg shadow-blue-950/40 border border-blue-400/40 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+            className="flex items-center gap-1.5 text-xs bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-lg font-semibold shadow-sm transition-all cursor-pointer active:scale-95 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh Log
+            Refresh
           </button>
         </div>
       </div>
 
       {/* Audit KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
-        <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 p-4 rounded-2xl shadow-lg flex items-center justify-between">
+        <div className="nf-panel-interactive rounded-2xl p-4 flex items-center justify-between">
           <div>
-            <span className="text-xs text-slate-400 font-medium">Total Logged Alerts</span>
-            <p className="text-2xl font-black font-mono text-white mt-1">{stats.total}</p>
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+              Total Logged
+            </span>
+            <p className="text-2xl font-bold font-mono text-white mt-1.5">{stats.total}</p>
           </div>
-          <div className="p-2.5 rounded-xl bg-red-500/10 text-red-400 border border-red-500/20">
-            <ShieldAlert className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20 flex items-center justify-center">
+            <ShieldAlert className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 p-4 rounded-2xl shadow-lg flex items-center justify-between">
+        <div className="nf-panel-interactive rounded-2xl p-4 flex items-center justify-between">
           <div>
-            <span className="text-xs text-slate-400 font-medium">Peak Recorded Value</span>
-            <p className="text-2xl font-black font-mono text-red-400 mt-1">{stats.peakTemp}</p>
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+              Peak Value
+            </span>
+            <p className="text-2xl font-bold font-mono text-rose-400 mt-1.5">{stats.peakTemp}</p>
           </div>
-          <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            <Flame className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center">
+            <Flame className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 p-4 rounded-2xl shadow-lg flex items-center justify-between">
+        <div className="nf-panel-interactive rounded-2xl p-4 flex items-center justify-between">
           <div>
-            <span className="text-xs text-slate-400 font-medium">Machines Triggered</span>
-            <p className="text-2xl font-black font-mono text-blue-400 mt-1">{stats.deviceCount}</p>
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+              Machines Affected
+            </span>
+            <p className="text-2xl font-bold font-mono text-sky-400 mt-1.5">{stats.deviceCount}</p>
           </div>
-          <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
-            <Cpu className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20 flex items-center justify-center">
+            <Cpu className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 p-4 rounded-2xl shadow-lg flex items-center justify-between">
+        <div className="nf-panel-interactive rounded-2xl p-4 flex items-center justify-between">
           <div>
-            <span className="text-xs text-slate-400 font-medium">Latest Trigger Time</span>
-            <p className="text-xl font-black font-mono text-emerald-400 mt-1">{stats.latestTime}</p>
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+              Latest Trigger
+            </span>
+            <p className="text-xl font-bold font-mono text-emerald-400 mt-2">{stats.latestTime}</p>
           </div>
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <Clock className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+            <Clock className="w-4 h-4" />
           </div>
         </div>
       </div>
 
-      {/* Filters & Alerts Table */}
-      <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="p-4 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 bg-slate-950/40">
+      {/* Filters & Table */}
+      <div className="nf-panel rounded-2xl overflow-hidden">
+        <div className="p-4 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search device ID, workflow, or alert message..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+              placeholder="Search device ID, workflow, or message…"
+              className="nf-input w-full rounded-lg pl-8 pr-7 py-1.5 text-xs"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
-            <label htmlFor="device-filter" className="text-xs text-slate-400 font-medium">
-              Device:
+            <label htmlFor="device-filter" className="text-[11px] text-slate-400 font-medium">
+              Device
             </label>
             <select
               id="device-filter"
               value={deviceFilter}
               onChange={(e) => setDeviceFilter(e.target.value)}
-              className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-blue-500"
+              className="nf-input rounded-lg px-3 py-1.5 text-xs font-mono"
             >
               <option value="ALL">All Machines ({alerts.length})</option>
               {uniqueDevices.map((devId) => (
@@ -210,38 +222,38 @@ export function HistoryPage() {
 
         <div className="overflow-x-auto nexus-scrollbar">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950/80 text-slate-400 font-semibold border-b border-slate-800 uppercase tracking-wider text-[11px]">
+            <thead className="bg-white/[0.02] text-slate-400 font-medium border-b border-white/[0.06] uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="py-3.5 px-4">Timestamp</th>
-                <th className="py-3.5 px-4">Device</th>
-                <th className="py-3.5 px-4">Workflow</th>
-                <th className="py-3.5 px-4">Triggered Node</th>
-                <th className="py-3.5 px-4">Trigger Value</th>
-                <th className="py-3.5 px-4">Action Message</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Inspect</th>
+                <th className="py-3 px-4">Timestamp</th>
+                <th className="py-3 px-4">Device</th>
+                <th className="py-3 px-4">Workflow</th>
+                <th className="py-3 px-4">Node</th>
+                <th className="py-3 px-4">Value</th>
+                <th className="py-3 px-4">Message</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Inspect</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono tabular-nums">
+            <tbody className="divide-y divide-white/[0.04] font-mono tabular-nums">
               {filteredAlerts.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500 font-sans">
+                  <td colSpan={8} className="py-14 text-center text-slate-500 font-sans">
                     {alerts.length === 0
-                      ? 'No alert history recorded yet. Simulate an anomaly spike to see events populate.'
+                      ? 'No alert history recorded yet. Use Simulate Spike in the top bar to generate an event.'
                       : 'No alerts match your current search or device filter.'}
                   </td>
                 </tr>
               ) : (
                 filteredAlerts.map((alert) => (
-                  <tr key={alert.id || alert._id} className="hover:bg-slate-800/35 transition-colors">
-                    <td className="py-3 px-4 text-slate-300 whitespace-nowrap">
+                  <tr key={alert.id || alert._id} className="hover:bg-white/[0.025] transition-colors">
+                    <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
                       {new Date(alert.createdAt).toLocaleString()}
                     </td>
-                    <td className="py-3 px-4 font-bold text-blue-400">{alert.deviceId}</td>
+                    <td className="py-3 px-4 font-semibold text-sky-400">{alert.deviceId}</td>
                     <td className="py-3 px-4 text-slate-300 font-sans">{alert.workflowName || alert.workflowId}</td>
-                    <td className="py-3 px-4 text-amber-400">{alert.triggeredNodeId}</td>
+                    <td className="py-3 px-4 text-amber-300/90">{alert.triggeredNodeId}</td>
                     <td className="py-3 px-4">
-                      <span className="bg-red-950 text-red-300 border border-red-800 px-2 py-0.5 rounded-lg font-bold">
+                      <span className="bg-rose-500/15 text-rose-300 border border-rose-500/25 px-2 py-0.5 rounded-md font-semibold">
                         {alert.value}°C
                       </span>
                     </td>
@@ -249,7 +261,8 @@ export function HistoryPage() {
                       {alert.message}
                     </td>
                     <td className="py-3 px-4">
-                      <span className="bg-emerald-950 text-emerald-300 border border-emerald-800/60 px-2.5 py-0.5 rounded-full text-[10px] uppercase font-bold">
+                      <span className="inline-flex items-center gap-1.5 bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-full text-[10px] uppercase font-semibold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                         {alert.status || 'fired'}
                       </span>
                     </td>
@@ -258,14 +271,14 @@ export function HistoryPage() {
                         <button
                           type="button"
                           onClick={() => handleInspectMachine(alert.deviceId)}
-                          className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
                         >
                           <Activity className="w-3 h-3" />
-                          Live Graph
+                          Graph
                         </button>
                         <Link
                           to="/builder"
-                          className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 hover:underline"
+                          className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 transition-colors"
                         >
                           Canvas
                           <ExternalLink className="w-3 h-3" />

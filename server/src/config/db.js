@@ -19,3 +19,10 @@ export async function connectDB() {
 export function isDbConnected() {
   return isConnected;
 }
+
+export async function disconnectDB() {
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
+  }
+  isConnected = false;
+}
