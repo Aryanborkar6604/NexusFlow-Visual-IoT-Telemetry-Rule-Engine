@@ -19,6 +19,9 @@ export function DeviceManagementPage() {
     deviceType: '',
     location: '',
     description: '',
+    temperatureThreshold: '80',
+    pressureThreshold: '120',
+    humidityThreshold: '80',
   });
 
   const [editForm, setEditForm] = useState({
@@ -26,6 +29,9 @@ export function DeviceManagementPage() {
     deviceType: '',
     location: '',
     description: '',
+    temperatureThreshold: '80',
+    pressureThreshold: '120',
+    humidityThreshold: '80',
   });
 
   // Fetch all devices
@@ -80,6 +86,9 @@ export function DeviceManagementPage() {
         deviceType: formData.deviceType.trim(),
         location: formData.location.trim(),
         description: formData.description.trim(),
+        temperatureThreshold: Number(formData.temperatureThreshold),
+        pressureThreshold: Number(formData.pressureThreshold),
+        humidityThreshold: Number(formData.humidityThreshold),
       };
 
       const response = await apiClient.post(
@@ -98,6 +107,9 @@ export function DeviceManagementPage() {
         deviceType: '',
         location: '',
         description: '',
+        temperatureThreshold: '80',
+        pressureThreshold: '120',
+        humidityThreshold: '80',
       });
 
       await fetchDevices();
@@ -126,6 +138,9 @@ export function DeviceManagementPage() {
       deviceType: device.deviceType || '',
       location: device.location || '',
       description: device.description || '',
+      temperatureThreshold: String(device.temperatureThreshold ?? 80),
+      pressureThreshold: String(device.pressureThreshold ?? 120),
+      humidityThreshold: String(device.humidityThreshold ?? 80),
     });
   }
 
@@ -148,6 +163,9 @@ export function DeviceManagementPage() {
       deviceType: '',
       location: '',
       description: '',
+      temperatureThreshold: '80',
+      pressureThreshold: '120',
+      humidityThreshold: '80',
     });
 
     setError('');
@@ -172,6 +190,9 @@ export function DeviceManagementPage() {
           deviceType: editForm.deviceType.trim(),
           location: editForm.location.trim(),
           description: editForm.description.trim(),
+          temperatureThreshold: Number(editForm.temperatureThreshold),
+          pressureThreshold: Number(editForm.pressureThreshold),
+          humidityThreshold: Number(editForm.humidityThreshold),
         }
       );
 
@@ -355,6 +376,49 @@ export function DeviceManagementPage() {
               />
             </div>
 
+            <div>
+              <label className={labelClass}>Temperature Alert Threshold (°C)</label>
+              <input
+                type="number"
+                name="temperatureThreshold"
+                value={formData.temperatureThreshold}
+                onChange={handleChange}
+                min="0"
+                step="any"
+                className={inputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>Pressure Alert Threshold (bar)</label>
+              <input
+                type="number"
+                name="pressureThreshold"
+                value={formData.pressureThreshold}
+                onChange={handleChange}
+                min="0"
+                step="any"
+                className={inputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>Humidity Alert Threshold (%)</label>
+              <input
+                type="number"
+                name="humidityThreshold"
+                value={formData.humidityThreshold}
+                onChange={handleChange}
+                min="0"
+                max="100"
+                step="any"
+                className={inputClass}
+                required
+              />
+            </div>
+
           </div>
 
           <button
@@ -454,6 +518,49 @@ export function DeviceManagementPage() {
                 />
               </div>
 
+              <div>
+                <label className={labelClass}>Temperature Alert Threshold (°C)</label>
+                <input
+                  type="number"
+                  name="temperatureThreshold"
+                  value={editForm.temperatureThreshold}
+                  onChange={handleEditChange}
+                  min="0"
+                  step="any"
+                  className={inputClass}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Pressure Alert Threshold (bar)</label>
+                <input
+                  type="number"
+                  name="pressureThreshold"
+                  value={editForm.pressureThreshold}
+                  onChange={handleEditChange}
+                  min="0"
+                  step="any"
+                  className={inputClass}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Humidity Alert Threshold (%)</label>
+                <input
+                  type="number"
+                  name="humidityThreshold"
+                  value={editForm.humidityThreshold}
+                  onChange={handleEditChange}
+                  min="0"
+                  max="100"
+                  step="any"
+                  className={inputClass}
+                  required
+                />
+              </div>
+
             </div>
 
             <div className="mt-6 flex flex-wrap gap-3">
@@ -539,6 +646,9 @@ export function DeviceManagementPage() {
                   <th className="px-4 py-4">Name</th>
                   <th className="px-4 py-4">Type</th>
                   <th className="px-4 py-4">Location</th>
+                  <th className="px-4 py-4">Temp Limit</th>
+                  <th className="px-4 py-4">Pressure Limit</th>
+                  <th className="px-4 py-4">Humidity Limit</th>
                   <th className="px-4 py-4">Status</th>
                   <th className="px-4 py-4">Actions</th>
                 </tr>
@@ -564,6 +674,18 @@ export function DeviceManagementPage() {
 
                     <td className="px-4 py-4">
                       {device.location || 'Not specified'}
+                    </td>
+
+                    <td className="px-4 py-4 text-orange-300">
+                      {device.temperatureThreshold ?? 80} °C
+                    </td>
+
+                    <td className="px-4 py-4 text-blue-300">
+                      {device.pressureThreshold ?? 120} bar
+                    </td>
+
+                    <td className="px-4 py-4 text-cyan-300">
+                      {device.humidityThreshold ?? 80}%
                     </td>
 
                     <td className="px-4 py-4">

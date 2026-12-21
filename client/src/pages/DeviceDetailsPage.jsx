@@ -1,7 +1,7 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { apiClient } from '../services/apiClient.js';
-
+import { useSocket } from '../context/SocketContext.jsx';
 import {
   Cpu,
   Activity,
@@ -13,11 +13,17 @@ import {
   Clock,
   AlertCircle,
   ArrowLeft,
+  Wifi,
+  WifiOff,
+  AlertTriangle,
 } from 'lucide-react';
-
 import { Link } from 'react-router-dom';
 
+const DISPLAY_LIMIT = 30;
+
 export function DeviceDetailsPage() {
+  const { socket, isConnected } = useSocket();
+
   const [devices, setDevices] = useState([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [readings, setReadings] = useState([]);
@@ -25,6 +31,7 @@ export function DeviceDetailsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
+  // Load registered devices
   const loadDevices = useCallback(async () => {
     try {
       const response = await apiClient.get('/devices');
@@ -46,12 +53,14 @@ export function DeviceDetailsPage() {
       }
     } catch (err) {
       setError(
+        err.response?.data?.message ||
         err.response?.data?.error ||
         'Unable to load devices.'
       );
     }
   }, []);
 
+  // Load saved telemetry history
   const loadHistory = useCallback(async () => {
     if (!selectedDeviceId) return;
 
@@ -63,24 +72,26 @@ export function DeviceDetailsPage() {
         {
           params: {
             deviceId: selectedDeviceId,
-            limit: 100,
+            limit: DISPLAY_LIMIT,
           },
         }
       );
 
-      setReadings(
-        Array.isArray(response.data.readings)
-          ? response.data.readings
-          : []
-      );
+      const history = Array.isArray(response.data.readings)
+        ? response.data.readings
+        : [];
+
+      setReadings(history.slice(-DISPLAY_LIMIT));
     } catch (err) {
       setError(
+        err.response?.data?.message ||
         err.response?.data?.error ||
         'Unable to load telemetry history.'
       );
     }
   }, [selectedDeviceId]);
 
+  // Initialize device list
   useEffect(() => {
     async function initialize() {
       setLoading(true);
@@ -91,27 +102,97 @@ export function DeviceDetailsPage() {
     initialize();
   }, [loadDevices]);
 
+  // Load history whenever selected device changes
   useEffect(() => {
     loadHistory();
   }, [loadHistory]);
 
+  // Real-time Socket.IO telemetry listener
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleTelemetryUpdate = (reading) => {
+      if (!reading || !reading.deviceId) return;
+
+      // Update matching device status and latest reading time
+      setDevices((prev) =>
+        prev.map((device) =>
+          device.deviceId === reading.deviceId
+            ? {
+                ...device,
+                status: 'online',
+                lastSeen:
+                  reading.timestamp || new Date().toISOString(),
+                lastReading: reading,
+              }
+            : device
+        )
+      );
+
+      // Update details only for the selected device
+      if (reading.deviceId !== selectedDeviceId) return;
+
+      setReadings((prev) => {
+        // Avoid duplicate readings
+        const alreadyExists = prev.some(
+          (item) =>
+            item.timestamp === reading.timestamp &&
+            item.deviceId === reading.deviceId &&
+            item.temperature === reading.temperature &&
+            item.pressure === reading.pressure &&
+            item.humidity === reading.humidity
+        );
+
+        if (alreadyExists) return prev;
+
+        // Keep only the latest 30 readings
+        const updated = [...prev, reading];
+
+        return updated.slice(-DISPLAY_LIMIT);
+      });
+    };
+
+    socket.on('telemetry:update', handleTelemetryUpdate);
+
+    return () => {
+      socket.off('telemetry:update', handleTelemetryUpdate);
+    };
+  }, [socket, selectedDeviceId]);
+
+  // Manual refresh
   const handleRefresh = async () => {
     setRefreshing(true);
 
-    await loadDevices();
-    await loadHistory();
-
-    setRefreshing(false);
+    try {
+      await loadDevices();
+      await loadHistory();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const selectedDevice = devices.find(
     (device) => device.deviceId === selectedDeviceId
   );
 
-  const latestReading = readings.length > 0
-    ? readings[readings.length - 1]
-    : null;
+  // Latest reading
+  const latestReading =
+    readings.length > 0
+      ? readings[readings.length - 1]
+      : selectedDevice?.lastReading || null;
 
+  const temperature = Number(latestReading?.temperature);
+
+  // Use the selected device's configured threshold
+  const temperatureThreshold =
+    Number(selectedDevice?.temperatureThreshold ?? 80);
+
+  const temperatureWarning =
+    latestReading &&
+    Number.isFinite(temperature) &&
+    temperature > temperatureThreshold;
+
+  // Format sensor values
   const formatValue = (value, unit) => {
     if (value === undefined || value === null) {
       return '--';
@@ -120,6 +201,7 @@ export function DeviceDetailsPage() {
     return `${value} ${unit}`;
   };
 
+  // Format date and time
   const formatDate = (timestamp) => {
     if (!timestamp) return '--';
 
@@ -132,7 +214,10 @@ export function DeviceDetailsPage() {
     return date.toLocaleString();
   };
 
-  const temperatureValues = readings
+  // Chart data - latest 30 readings only
+  const chartReadings = readings.slice(-DISPLAY_LIMIT);
+
+  const temperatureValues = chartReadings
     .map((reading) => Number(reading.temperature))
     .filter((value) => Number.isFinite(value));
 
@@ -176,11 +261,10 @@ export function DeviceDetailsPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-
         <div>
           <Link
             to="/devices"
@@ -195,21 +279,41 @@ export function DeviceDetailsPage() {
           </h1>
 
           <p className="text-sm text-slate-400 mt-1">
-            Monitor equipment readings and historical data.
+            Monitor equipment readings and historical data in real time.
           </p>
         </div>
 
-        <button
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white"
-        >
-          <RefreshCw
-            className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
-          />
-          Refresh
-        </button>
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* Socket connection status */}
+          <span
+            className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
+              isConnected
+                ? 'bg-emerald-500/10 text-emerald-400'
+                : 'bg-red-500/10 text-red-400'
+            }`}
+          >
+            {isConnected ? (
+              <Wifi className="w-4 h-4" />
+            ) : (
+              <WifiOff className="w-4 h-4" />
+            )}
 
+            {isConnected ? 'LIVE CONNECTION' : 'RECONNECTING'}
+          </span>
+
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${
+                refreshing ? 'animate-spin' : ''
+              }`}
+            />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Error */}
@@ -220,9 +324,27 @@ export function DeviceDetailsPage() {
         </div>
       )}
 
+      {/* Temperature warning */}
+      {temperatureWarning && (
+        <div className="flex items-center gap-3 p-4 rounded-lg bg-orange-500/10 border border-orange-500/30 text-orange-400">
+          <AlertTriangle className="w-5 h-5" />
+
+          <div>
+            <p className="font-semibold">
+              High Temperature Warning
+            </p>
+
+            <p className="text-sm">
+              The selected device temperature is above its configured threshold of{' '}
+              {temperatureThreshold}°C.
+              Current reading: {temperature}°C
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Device Selector */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
-
         <label className="block text-sm text-slate-400 mb-2">
           Select Device
         </label>
@@ -241,7 +363,6 @@ export function DeviceDetailsPage() {
             </option>
           ))}
         </select>
-
       </div>
 
       {!selectedDevice && (
@@ -254,9 +375,7 @@ export function DeviceDetailsPage() {
         <>
           {/* Device Information */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
-
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-
               <div className="flex items-center gap-4">
                 <div className="p-3 rounded-xl bg-blue-500/10 text-blue-400">
                   <Cpu className="w-7 h-7" />
@@ -284,15 +403,15 @@ export function DeviceDetailsPage() {
               >
                 {selectedDevice.status || 'offline'}
               </span>
-
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
-
               <div className="flex items-center gap-3 text-slate-400">
                 <Cpu className="w-4 h-4 text-blue-400" />
+
                 <div>
                   <p className="text-xs">Device Type</p>
+
                   <p className="text-sm text-white">
                     {selectedDevice.deviceType || '--'}
                   </p>
@@ -301,8 +420,10 @@ export function DeviceDetailsPage() {
 
               <div className="flex items-center gap-3 text-slate-400">
                 <MapPin className="w-4 h-4 text-purple-400" />
+
                 <div>
                   <p className="text-xs">Location</p>
+
                   <p className="text-sm text-white">
                     {selectedDevice.location || '--'}
                   </p>
@@ -311,14 +432,45 @@ export function DeviceDetailsPage() {
 
               <div className="flex items-center gap-3 text-slate-400">
                 <Clock className="w-4 h-4 text-emerald-400" />
+
                 <div>
                   <p className="text-xs">Last Seen</p>
+
                   <p className="text-sm text-white">
                     {formatDate(selectedDevice.lastSeen)}
                   </p>
                 </div>
               </div>
+            </div>
 
+            {/* Device Thresholds */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6 pt-5 border-t border-slate-800">
+              <div>
+                <p className="text-xs text-slate-400">
+                  Temperature Threshold
+                </p>
+                <p className="text-sm font-semibold text-orange-400 mt-1">
+                  {selectedDevice.temperatureThreshold ?? 80} °C
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-400">
+                  Pressure Threshold
+                </p>
+                <p className="text-sm font-semibold text-blue-400 mt-1">
+                  {selectedDevice.pressureThreshold ?? 120} bar
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-400">
+                  Humidity Threshold
+                </p>
+                <p className="text-sm font-semibold text-cyan-400 mt-1">
+                  {selectedDevice.humidityThreshold ?? 80} %
+                </p>
+              </div>
             </div>
 
             {selectedDevice.description && (
@@ -326,27 +478,45 @@ export function DeviceDetailsPage() {
                 {selectedDevice.description}
               </p>
             )}
-
           </div>
 
           {/* Current Readings */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            {/* Temperature */}
+            <div
+              className={`bg-slate-900 border rounded-xl p-5 ${
+                temperatureWarning
+                  ? 'border-orange-500/50'
+                  : 'border-slate-800'
+              }`}
+            >
               <div className="flex items-center gap-3 mb-3">
                 <Thermometer className="w-5 h-5 text-orange-400" />
-                <p className="text-sm text-slate-400">Temperature</p>
+
+                <p className="text-sm text-slate-400">
+                  Temperature
+                </p>
               </div>
 
-              <p className="text-3xl font-bold text-orange-400">
+              <p
+                className={`text-3xl font-bold ${
+                  temperatureWarning
+                    ? 'text-red-400'
+                    : 'text-orange-400'
+                }`}
+              >
                 {formatValue(latestReading?.temperature, '°C')}
               </p>
             </div>
 
+            {/* Pressure */}
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
               <div className="flex items-center gap-3 mb-3">
                 <Gauge className="w-5 h-5 text-blue-400" />
-                <p className="text-sm text-slate-400">Pressure</p>
+
+                <p className="text-sm text-slate-400">
+                  Pressure
+                </p>
               </div>
 
               <p className="text-3xl font-bold text-blue-400">
@@ -354,22 +524,24 @@ export function DeviceDetailsPage() {
               </p>
             </div>
 
+            {/* Humidity */}
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
               <div className="flex items-center gap-3 mb-3">
                 <Droplets className="w-5 h-5 text-cyan-400" />
-                <p className="text-sm text-slate-400">Humidity</p>
+
+                <p className="text-sm text-slate-400">
+                  Humidity
+                </p>
               </div>
 
               <p className="text-3xl font-bold text-cyan-400">
                 {formatValue(latestReading?.humidity, '%')}
               </p>
             </div>
-
           </div>
 
           {/* Temperature History Chart */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
-
             <div className="flex items-center justify-between mb-5">
               <div>
                 <h2 className="text-lg font-bold text-white">
@@ -377,7 +549,8 @@ export function DeviceDetailsPage() {
                 </h2>
 
                 <p className="text-xs text-slate-400 mt-1">
-                  Historical readings for {selectedDevice.deviceId}
+                  Latest {chartReadings.length} readings for{' '}
+                  {selectedDevice.deviceId}
                 </p>
               </div>
 
@@ -441,26 +614,27 @@ export function DeviceDetailsPage() {
                 Not enough temperature readings to display a chart.
               </div>
             )}
-
           </div>
 
           {/* Telemetry History Table */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-
             <div className="p-5 border-b border-slate-800">
               <h2 className="text-lg font-bold text-white">
                 Telemetry History
               </h2>
 
               <p className="text-xs text-slate-400 mt-1">
-                Latest {readings.length} recorded readings
+                Latest {readings.length} readings
+                {isConnected
+                  ? ' · Live updates enabled'
+                  : ' · Waiting for connection'}
               </p>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Fixed-height scrollable history */}
+            <div className="max-h-96 overflow-auto">
               <table className="w-full text-sm text-left">
-
-                <thead className="bg-slate-950 text-slate-400">
+                <thead className="bg-slate-950 text-slate-400 sticky top-0 z-10">
                   <tr>
                     <th className="p-4">Timestamp</th>
                     <th className="p-4">Temperature</th>
@@ -471,28 +645,31 @@ export function DeviceDetailsPage() {
 
                 <tbody>
                   {readings.length > 0 ? (
-                    [...readings].reverse().map((reading, index) => (
-                      <tr
-                        key={`${reading.timestamp}-${index}`}
-                        className="border-t border-slate-800 hover:bg-slate-800/50"
-                      >
-                        <td className="p-4 text-slate-400 whitespace-nowrap">
-                          {formatDate(reading.timestamp)}
-                        </td>
+                    [...readings]
+                      .slice(-DISPLAY_LIMIT)
+                      .reverse()
+                      .map((reading, index) => (
+                        <tr
+                          key={`${reading.timestamp}-${index}`}
+                          className="border-t border-slate-800 hover:bg-slate-800/50"
+                        >
+                          <td className="p-4 text-slate-400 whitespace-nowrap">
+                            {formatDate(reading.timestamp)}
+                          </td>
 
-                        <td className="p-4 text-orange-400">
-                          {formatValue(reading.temperature, '°C')}
-                        </td>
+                          <td className="p-4 text-orange-400">
+                            {formatValue(reading.temperature, '°C')}
+                          </td>
 
-                        <td className="p-4 text-blue-400">
-                          {formatValue(reading.pressure, 'bar')}
-                        </td>
+                          <td className="p-4 text-blue-400">
+                            {formatValue(reading.pressure, 'bar')}
+                          </td>
 
-                        <td className="p-4 text-cyan-400">
-                          {formatValue(reading.humidity, '%')}
-                        </td>
-                      </tr>
-                    ))
+                          <td className="p-4 text-cyan-400">
+                            {formatValue(reading.humidity, '%')}
+                          </td>
+                        </tr>
+                      ))
                   ) : (
                     <tr>
                       <td
@@ -504,15 +681,11 @@ export function DeviceDetailsPage() {
                     </tr>
                   )}
                 </tbody>
-
               </table>
             </div>
-
           </div>
-
         </>
       )}
-
     </div>
   );
 }

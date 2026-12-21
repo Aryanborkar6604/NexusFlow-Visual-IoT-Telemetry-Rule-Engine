@@ -54,6 +54,28 @@ const deviceSchema = new mongoose.Schema(
       maxlength: 500,
     },
 
+    // Maximum allowed temperature in Celsius
+    temperatureThreshold: {
+      type: Number,
+      default: 80,
+      min: 0,
+    },
+
+    // Maximum allowed pressure in bar
+    pressureThreshold: {
+      type: Number,
+      default: 120,
+      min: 0,
+    },
+
+    // Maximum allowed humidity in percentage
+    humidityThreshold: {
+      type: Number,
+      default: 80,
+      min: 0,
+      max: 100,
+    },
+
     // Device operational status
     status: {
       type: String,

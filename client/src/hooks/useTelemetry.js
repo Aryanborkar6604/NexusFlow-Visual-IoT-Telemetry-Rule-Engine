@@ -1,14 +1,19 @@
+
 import { useState, useEffect } from 'react';
 import { useSocket } from '../context/SocketContext.jsx';
 import { telemetryService } from '../services/telemetryService.js';
 
-export function useTelemetry(targetDeviceId = 'TURBINE_001', maxDataPoints = 30) {
+export function useTelemetry(
+  targetDeviceId = 'TURBINE_001',
+  maxDataPoints = 30
+) {
   const { socket, isConnected } = useSocket();
+
   const [dataPoints, setDataPoints] = useState([]);
   const [currentReading, setCurrentReading] = useState(null);
   const [devices, setDevices] = useState([]);
 
-  // Load initial devices & history
+  // Load initial device list and telemetry history
   useEffect(() => {
     let isMounted = true;
 
@@ -16,16 +21,34 @@ export function useTelemetry(targetDeviceId = 'TURBINE_001', maxDataPoints = 30)
       try {
         const [devList, history] = await Promise.all([
           telemetryService.getDevices(),
-          telemetryService.getHistory(targetDeviceId, maxDataPoints),
+          telemetryService.getHistory(
+            targetDeviceId,
+            maxDataPoints
+          ),
         ]);
+
         if (!isMounted) return;
-        setDevices(devList);
-        if (history.length > 0) {
-          setDataPoints(history);
-          setCurrentReading(history[history.length - 1]);
-        }
+
+        setDevices(devList || []);
+
+        const readings = Array.isArray(history)
+          ? history
+          : [];
+
+        setDataPoints(readings);
+
+        setCurrentReading(
+          readings.length > 0
+            ? readings[readings.length - 1]
+            : null
+        );
       } catch (err) {
-        console.warn('[useTelemetry] Failed to load initial data:', err.message);
+        if (isMounted) {
+          console.warn(
+            '[useTelemetry] Failed to load initial data:',
+            err.message
+          );
+        }
       }
     }
 
@@ -36,27 +59,42 @@ export function useTelemetry(targetDeviceId = 'TURBINE_001', maxDataPoints = 30)
     };
   }, [targetDeviceId, maxDataPoints]);
 
-  // Listen for real-time live Socket.IO readings
+  // Listen for real-time telemetry updates
   useEffect(() => {
     if (!socket) return;
 
     const handleUpdate = (reading) => {
-      // Update device list latest state
-      setDevices((prev) =>
-        prev.map((d) =>
-          d.deviceId === reading.deviceId
-            ? { ...d, lastReading: reading, status: 'online' }
-            : d
+      if (!reading || !reading.deviceId) return;
+
+      // Update device status and latest reading
+      setDevices((prevDevices) =>
+        prevDevices.map((device) =>
+          device.deviceId === reading.deviceId
+            ? {
+                ...device,
+                lastReading: reading,
+                status: 'online',
+                lastSeen:
+                  reading.timestamp || new Date().toISOString(),
+              }
+            : device
         )
       );
 
-      if (reading.deviceId === targetDeviceId) {
-        setCurrentReading(reading);
-        setDataPoints((prev) => {
-          const next = [...prev, reading];
-          return next.length > maxDataPoints ? next.slice(next.length - maxDataPoints) : next;
-        });
-      }
+      // Update selected device telemetry
+      if (reading.deviceId !== targetDeviceId) return;
+
+      setCurrentReading(reading);
+
+      setDataPoints((prevDataPoints) => {
+        const updatedData = [...prevDataPoints, reading];
+
+        if (updatedData.length > maxDataPoints) {
+          return updatedData.slice(-maxDataPoints);
+        }
+
+        return updatedData;
+      });
     };
 
     socket.on('telemetry:update', handleUpdate);

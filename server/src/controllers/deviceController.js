@@ -1,6 +1,13 @@
 
 import { Device } from '../models/Device.js';
 
+// Device threshold validation rules
+const thresholdRules = {
+  temperatureThreshold: { min: 0 },
+  pressureThreshold: { min: 0 },
+  humidityThreshold: { min: 0, max: 100 },
+};
+
 // CREATE DEVICE
 export async function createDevice(req, res) {
   try {
@@ -10,6 +17,9 @@ export async function createDevice(req, res) {
       deviceType,
       location,
       description,
+      temperatureThreshold,
+      pressureThreshold,
+      humidityThreshold,
     } = req.body;
 
     if (
@@ -23,6 +33,33 @@ export async function createDevice(req, res) {
       return res.status(400).json({
         message: 'Device ID, name, and device type are required.',
       });
+    }
+
+    // Validate optional threshold values
+    const thresholds = {
+      temperatureThreshold,
+      pressureThreshold,
+      humidityThreshold,
+    };
+
+    for (const [field, value] of Object.entries(thresholds)) {
+      if (value === undefined) continue;
+
+      const rule = thresholdRules[field];
+
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        value < rule.min ||
+        (rule.max !== undefined && value > rule.max)
+      ) {
+        return res.status(400).json({
+          message:
+            rule.max !== undefined
+              ? `${field} must be a number between ${rule.min} and ${rule.max}.`
+              : `${field} must be a number greater than or equal to ${rule.min}.`,
+        });
+      }
     }
 
     const normalizedDeviceId = deviceId.trim().toUpperCase();
@@ -46,6 +83,11 @@ export async function createDevice(req, res) {
       description: description || '',
       factoryId: req.user.factoryId,
       status: 'offline',
+
+      // Device-specific alert thresholds
+      temperatureThreshold,
+      pressureThreshold,
+      humidityThreshold,
     });
 
     return res.status(201).json({
@@ -105,19 +147,26 @@ export async function getDeviceById(req, res) {
   }
 }
 
-// UPDATE DEVICE DETAILS
+// UPDATE DEVICE DETAILS AND THRESHOLDS
 export async function updateDevice(req, res) {
   try {
-    const allowedFields = [
+    const allowedStringFields = [
       'name',
       'deviceType',
       'location',
       'description',
     ];
 
+    const allowedThresholdFields = [
+      'temperatureThreshold',
+      'pressureThreshold',
+      'humidityThreshold',
+    ];
+
     const updates = {};
 
-    for (const field of allowedFields) {
+    // Validate and collect string fields
+    for (const field of allowedStringFields) {
       if (req.body[field] !== undefined) {
         if (typeof req.body[field] !== 'string') {
           return res.status(400).json({
@@ -126,6 +175,30 @@ export async function updateDevice(req, res) {
         }
 
         updates[field] = req.body[field].trim();
+      }
+    }
+
+    // Validate and collect threshold fields
+    for (const field of allowedThresholdFields) {
+      if (req.body[field] !== undefined) {
+        const value = req.body[field];
+        const rule = thresholdRules[field];
+
+        if (
+          typeof value !== 'number' ||
+          !Number.isFinite(value) ||
+          value < rule.min ||
+          (rule.max !== undefined && value > rule.max)
+        ) {
+          return res.status(400).json({
+            message:
+              rule.max !== undefined
+                ? `${field} must be a number between ${rule.min} and ${rule.max}.`
+                : `${field} must be a number greater than or equal to ${rule.min}.`,
+          });
+        }
+
+        updates[field] = value;
       }
     }
 
@@ -195,10 +268,10 @@ export async function deleteDevice(req, res) {
 // UPDATE DEVICE STATUS WHEN TELEMETRY ARRIVES
 export async function updateDeviceReading(deviceId, factoryId) {
   try {
-    // Support string IDs and metadata objects
     let normalizedDeviceId = null;
     let normalizedFactoryId = factoryId;
 
+    // Support string IDs and metadata objects
     if (typeof deviceId === 'string') {
       normalizedDeviceId = deviceId.trim().toUpperCase();
     } else if (deviceId && typeof deviceId === 'object') {
