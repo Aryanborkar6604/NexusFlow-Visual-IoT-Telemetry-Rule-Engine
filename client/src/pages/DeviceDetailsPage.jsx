@@ -9,6 +9,7 @@ import {
   Gauge,
   Droplets,
   RefreshCw,
+  Download,
   MapPin,
   Clock,
   AlertCircle,
@@ -29,6 +30,8 @@ export function DeviceDetailsPage() {
   const [readings, setReadings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState('');
+  const [lastRefreshed, setLastRefreshed] = useState(null);
   const [error, setError] = useState('');
 
   // Load registered devices
@@ -47,22 +50,26 @@ export function DeviceDetailsPage() {
           const exists = list.some(
             (device) => device.deviceId === current
           );
-
           return exists ? current : list[0].deviceId;
         });
+      } else {
+        setSelectedDeviceId('');
       }
+
+      return true;
     } catch (err) {
       setError(
         err.response?.data?.message ||
         err.response?.data?.error ||
         'Unable to load devices.'
       );
+      return false;
     }
   }, []);
 
   // Load saved telemetry history
   const loadHistory = useCallback(async () => {
-    if (!selectedDeviceId) return;
+    if (!selectedDeviceId) return false;
 
     try {
       setError('');
@@ -82,12 +89,14 @@ export function DeviceDetailsPage() {
         : [];
 
       setReadings(history.slice(-DISPLAY_LIMIT));
+      return true;
     } catch (err) {
       setError(
         err.response?.data?.message ||
         err.response?.data?.error ||
         'Unable to load telemetry history.'
       );
+      return false;
     }
   }, [selectedDeviceId]);
 
@@ -159,16 +168,94 @@ export function DeviceDetailsPage() {
     };
   }, [socket, selectedDeviceId]);
 
-  // Manual refresh
+  // Manual refresh with visible spinning animation
   const handleRefresh = async () => {
+    if (refreshing) return;
+
     setRefreshing(true);
+    setRefreshStatus('');
+    setError('');
+
+    const minimumSpinTime = new Promise((resolve) =>
+      setTimeout(resolve, 700)
+    );
 
     try {
-      await loadDevices();
-      await loadHistory();
+      const [devicesLoaded, historyLoaded] = await Promise.all([
+        loadDevices(),
+        loadHistory(),
+        minimumSpinTime,
+      ]);
+
+      // Both loaders return true only when their API request succeeds.
+
+      if (devicesLoaded && historyLoaded) {
+        const refreshedAt = new Date();
+        setLastRefreshed(refreshedAt);
+        setRefreshStatus(
+          `Data refreshed successfully at ${refreshedAt.toLocaleTimeString()}`
+        );
+      } else {
+        setRefreshStatus(
+          'Refresh failed. Check the error message and try again.'
+        );
+      }
+    } catch (err) {
+      setRefreshStatus('Refresh failed. Please try again.');
+      setError(err.message || 'Unable to refresh device data.');
     } finally {
       setRefreshing(false);
     }
+  };
+
+  // Export the currently loaded telemetry readings as CSV.
+  const handleExportCSV = () => {
+    if (!readings.length || !selectedDeviceId) {
+      setError('No telemetry readings available to export.');
+      return;
+    }
+
+    const headers = [
+      'Timestamp',
+      'Device ID',
+      'Temperature (C)',
+      'Pressure (bar)',
+      'Humidity (%)',
+    ];
+
+    const escapeCSV = (value) => {
+      const text = String(value ?? '');
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+
+    const rows = readings.map((reading) => [
+      reading.timestamp || '',
+      reading.deviceId || selectedDeviceId,
+      reading.temperature ?? '',
+      reading.pressure ?? '',
+      reading.humidity ?? '',
+    ]);
+
+    const csvContent = [
+      headers.map(escapeCSV).join(','),
+      ...rows.map((row) => row.map(escapeCSV).join(',')),
+    ].join('\\r\\n');
+
+    // Add a UTF-8 BOM so Excel opens the CSV with the correct encoding.
+    const blob = new Blob(['\\uFEFF', csvContent], {
+      type: 'text/csv;charset=utf-8;',
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeDeviceId = selectedDeviceId.replace(/[^a-z0-9_-]/gi, '_');
+
+    link.href = url;
+    link.download = `${safeDeviceId}_telemetry_history.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
 
   const selectedDevice = devices.find(
@@ -313,8 +400,34 @@ export function DeviceDetailsPage() {
             />
             Refresh
           </button>
+
+          <button
+            onClick={handleExportCSV}
+            disabled={!readings.length}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white"
+            title="Download telemetry history as CSV"
+          >
+            <Download className="w-4 h-4" />
+            Download CSV
+          </button>
         </div>
       </div>
+
+      {/* Refresh feedback */}
+      {(refreshStatus || lastRefreshed) && (
+        <div
+          className={`text-sm ${
+            refreshStatus.startsWith('Refresh failed')
+              ? 'text-red-400'
+              : 'text-emerald-400'
+          }`}
+          role="status"
+          aria-live="polite"
+        >
+          {refreshStatus ||
+            `Last refreshed: ${lastRefreshed.toLocaleTimeString()}`}
+        </div>
+      )}
 
       {/* Error */}
       {error && (
